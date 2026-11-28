@@ -13,7 +13,9 @@
  * - smooth shading instead of flat facets (sharp edges stay sharp);
  * - split into named parts by what they are ('cloth', 'gear', 'plate',
  *   'helmet', 'crest', 'mask', 'glove', 'boot', 'scarf'), so the game can
- *   color them for each team and draw each kind of surface differently.
+ *   color them for each team and draw each kind of surface differently;
+ * - plus 'shadowProxy': a much simpler copy on the same skeleton, drawn only
+ *   into the shadow map (its shadow looks the same, for far less work).
  *
  * Run: node scripts/bake-soldier.mjs
  *
@@ -26,7 +28,8 @@ import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
-import { mergeVertices, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { SimplifyModifier } from 'three/examples/jsm/modifiers/SimplifyModifier.js';
 
 // GLTFExporter (binary) needs FileReader, which Node doesn't have.
 globalThis.FileReader = class {
@@ -299,6 +302,54 @@ for (const [role, list] of byRole) {
   bounds[role] = [geo.boundingBox.min, geo.boundingBox.max].map((v) => v.toArray().map((n) => +n.toFixed(3)));
   totalVerts += geo.getAttribute('position').count;
   totalTris += geo.index.count / 3;
+}
+
+// ---- Shadow stand-in -----------------------------------------------------------------
+// A much simpler copy of the whole soldier (about SHADOW_POINTS points instead
+// of ~13,000), on the same skeleton. The game draws only this into the sun's
+// shadow map: shadows are 2-5 cm per pixel and softened, so its shadow looks
+// the same as the full soldier's, for a fraction of the work. It's never seen
+// directly.
+{
+  const SHADOW_POINTS = 1500;
+  const all = mergeGeometries(root.children.filter((c) => c.isSkinnedMesh).map((m) => {
+    const g = new THREE.BufferGeometry();
+    for (const name of ['position', 'skinIndex', 'skinWeight']) g.setAttribute(name, m.geometry.getAttribute(name));
+    g.setIndex(m.geometry.index);
+    return g;
+  }));
+  const solid = mergeVertices(new THREE.BufferGeometry().setAttribute('position', all.getAttribute('position')).setIndex(all.index), 1e-4);
+  const remove = Math.max(0, solid.getAttribute('position').count - SHADOW_POINTS);
+  const simple = new SimplifyModifier().modify(solid, remove);
+  simple.deleteAttribute('normal');
+  simple.deleteAttribute('uv');
+  // Each point of the stand-in follows the bones of the nearest point of the full soldier.
+  const sp = simple.getAttribute('position'), ap = all.getAttribute('position');
+  const asi = all.getAttribute('skinIndex'), asw = all.getAttribute('skinWeight');
+  const si = new Uint16Array(sp.count * 4), sw = new Float32Array(sp.count * 4);
+  for (let i = 0; i < sp.count; i++) {
+    const x = sp.getX(i), y = sp.getY(i), z = sp.getZ(i);
+    let best = 0, bestD = Infinity;
+    for (let j = 0; j < ap.count; j++) {
+      const d = (ap.getX(j) - x) ** 2 + (ap.getY(j) - y) ** 2 + (ap.getZ(j) - z) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        best = j;
+      }
+    }
+    for (let k = 0; k < 4; k++) {
+      si[i * 4 + k] = asi.getComponent(best, k);
+      sw[i * 4 + k] = asw.getComponent(best, k);
+    }
+  }
+  simple.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
+  simple.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  simple.computeVertexNormals();
+  const mesh = new THREE.SkinnedMesh(simple, new THREE.MeshStandardMaterial({ name: 'shadowProxy' }));
+  mesh.name = 'shadowProxy';
+  mesh.bind(skeleton);
+  root.add(mesh);
+  console.log(`shadow stand-in: ${sp.count} points, ${simple.index.count / 3} triangles`);
 }
 
 // The skeleton's lengths, for the game's animation (arm reach etc.).

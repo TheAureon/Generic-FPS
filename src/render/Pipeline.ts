@@ -136,12 +136,30 @@ export class RenderPipeline {
     if (!this.composer) {
       this.composerQuality = key;
       const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+      // The ambient occlusion reads the depth of the scene as it was drawn (below).
+      if (q.ao) target.depthTexture = new THREE.DepthTexture(1, 1);
       this.composer = new EffectComposer(r, target);
       this.renderPass = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
       this.composer.addPass(this.renderPass);
       if (q.ao) {
         // Ambient occlusion, worked out at half resolution (it's soft anyway).
         const gtao = new GTAOPass(new THREE.Scene(), new THREE.PerspectiveCamera(), 2, 2);
+        // Work from the depth of the picture just drawn, instead of drawing the
+        // whole scene a second time (every wall, prop and soldier) just for this.
+        // The surface directions it needs are worked out from that depth.
+        gtao.setGBuffer(target.depthTexture!);
+        (gtao as unknown as { normalRenderTarget: THREE.WebGLRenderTarget }).normalRenderTarget.dispose(); // (its own extra drawing went into this: not needed now)
+        const renderAO = gtao.render.bind(gtao);
+        gtao.render = (renderer, writeBuffer, readBuffer, ...rest) => {
+          // The composer switches between two pictures: use whichever was just drawn into.
+          const depth = readBuffer.depthTexture;
+          if (depth && gtao.depthTexture !== depth) {
+            gtao.depthTexture = depth;
+            gtao.gtaoMaterial.uniforms.tDepth.value = depth;
+            gtao.pdMaterial.uniforms.tDepth.value = depth;
+          }
+          renderAO(renderer, writeBuffer, readBuffer, ...rest);
+        };
         gtao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.4, thickness: 1.2, scale: 1.1, samples: 12 });
         const setSize = gtao.setSize.bind(gtao);
         gtao.setSize = (w: number, h: number) => setSize(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2)));

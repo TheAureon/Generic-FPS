@@ -27,6 +27,8 @@ export interface SoldierModel {
   joints: Record<string, THREE.Vector3>;
   /** Arm and leg lengths, for the animation. */
   lengths: { hipsHeight: number; upperArm: number; forearm: number; thigh: number };
+  /** A much simpler copy of the body, drawn only into the shadow map (if the model has one). */
+  shadow: THREE.BufferGeometry | null;
 }
 let soldier: SoldierModel | null = null;
 
@@ -46,6 +48,7 @@ function readSoldier(scene: THREE.Object3D): SoldierModel {
   });
   const parts: SoldierModel['parts'] = [];
   let lengths: SoldierModel['lengths'] | null = null;
+  let shadow: THREE.BufferGeometry | null = null;
   scene.traverse((o) => {
     if (o.userData.skeleton) lengths = o.userData.skeleton;
     if (!(o as THREE.SkinnedMesh).isSkinnedMesh) return;
@@ -58,10 +61,17 @@ function readSoldier(scene: THREE.Object3D): SoldierModel {
     const out = new Uint16Array(si.count * 4);
     for (let i = 0; i < si.count; i++) for (let k = 0; k < 4; k++) out[i * 4 + k] = map[si.getComponent(i, k)];
     geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(out, 4));
-    parts.push({ role: (mesh.material as THREE.Material).name || mesh.name, geo });
+    const role = (mesh.material as THREE.Material).name || mesh.name;
+    if (role === 'shadowProxy') {
+      shadow = geo;
+      shadow.userData.cached = true; // shared by every soldier: never freed with a match
+      // Room for arms and legs in any pose (and falling over), like the body.
+      shadow.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 2.2);
+    }
+    else parts.push({ role, geo });
   });
   if (!lengths || !parts.length || BONE_ORDER.slice(0, -1).some((b) => !joints[b])) throw new Error('The soldier model is missing its skeleton.');
-  return { parts, joints, lengths };
+  return { parts, joints, lengths, shadow };
 }
 
 /** Load all model files. Missing or broken files just keep the built-in model. */

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { SHADOW_ONLY_LAYER } from '../render/layers';
 import { currentQuality } from '../render/quality';
 import { customSoldier, type SoldierModel } from './customModels';
 import { makeCharacterMaterial, type CharacterMaterial } from '../render/shaders';
@@ -289,17 +290,39 @@ export function createCharacterModel(teamColor: number, clothColor = 0x34383e): 
   const material = makeCharacterMaterial(currentQuality().materials, true);
   const mesh = new THREE.SkinnedMesh(geo, material);
   mesh.add(hips);
-  mesh.bind(new THREE.Skeleton(boneList));
+  const skeleton = new THREE.Skeleton(boneList);
+  mesh.bind(skeleton);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
+  if (custom?.shadow) {
+    // The shadow comes from a much simpler copy on the same skeleton (it looks
+    // the same at shadow-map sharpness, for a fraction of the work). It's on its
+    // own layer, which only the sun's shadow camera draws: never seen directly.
+    const stand = new THREE.SkinnedMesh(custom.shadow, shadowStandInMaterial);
+    stand.name = 'shadowStandIn';
+    stand.layers.set(SHADOW_ONLY_LAYER);
+    stand.castShadow = true;
+    stand.receiveShadow = false;
+    mesh.add(stand);
+    mesh.updateMatrixWorld(true);
+    stand.bind(skeleton, mesh.matrixWorld);
+    mesh.castShadow = false;
+  }
   // The rest-pose bounds don't cover falling over etc., so use a generous sphere.
+  // (Set on the mesh too: otherwise the first time it's checked, every point
+  // of the posed body is worked out on the CPU, a small hitch per soldier.)
   geo.boundingSphere ??= new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 2.2);
+  mesh.boundingSphere = geo.boundingSphere.clone();
+  for (const c of mesh.children) if (c instanceof THREE.SkinnedMesh) c.boundingSphere = geo.boundingSphere.clone(); // (the shadow stand-in)
 
   const root = new THREE.Group();
   root.rotation.order = 'YXZ';
   root.add(mesh);
   return { root, mesh, bones, material, upper: spine, head: neck, hand: gunMount };
 }
+
+/** What the shadow stand-ins are drawn with (only into the shadow map, so plain). */
+const shadowStandInMaterial = new THREE.MeshBasicMaterial({ name: 'shadowStandIn' });
 
 /** Bodies already built, by team and colors (see createCharacterModel). */
 const bodyCache = new Map<string, THREE.BufferGeometry>();

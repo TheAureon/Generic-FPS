@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { getMaterial, getTileSize, type SurfaceId } from '../assets/materials';
 import { CollisionWorld } from '../core/CollisionWorld';
 import { CONFIG } from '../config';
+import { SHADOW_ONLY_LAYER } from '../render/layers';
 import { currentQuality } from '../render/quality';
 import { barrierCollision, BOARDS, BRICKS, CONCRETE_PANELS, crateFrame, faceSampler, jerseyBarrier, logRelief, rampDetail, relief, RUIN_STONES, skirting, stairSteps, STONE_BLOCKS } from './details';
 import { buildModel, windowFrameParts, type ModelPart } from './models';
@@ -981,6 +982,8 @@ function addSunAndSky(group: THREE.Group, bounds: THREE.Box3, shadowMapSize: num
   place(center);
   sun.castShadow = true;
   sun.shadow.mapSize.set(shadowMapSize, shadowMapSize);
+  // The sun's shadow also draws the soldiers' simplified shadow stand-ins.
+  sun.shadow.camera.layers.enable(SHADOW_ONLY_LAYER);
   const cam = sun.shadow.camera;
   cam.left = -radius; cam.right = radius; cam.top = radius; cam.bottom = -radius;
   cam.near = 1; cam.far = radius * 4 + height * 2;
