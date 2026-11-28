@@ -124,7 +124,10 @@ export class RenderPipeline {
     const r = this.renderer;
     r.getSize(this.size);
     const ratio = r.getPixelRatio();
-    const key = `${q.bloom}|${q.ao}|${q.grade}`;
+    // At double resolution (High on sharp screens) the picture already has 4
+    // samples per screen pixel, so extra edge smoothing (4 more each) isn't needed.
+    const msaa = ratio >= 2 ? 0 : 4;
+    const key = `${q.bloom}|${q.ao}|${q.grade}|${msaa}`;
     if (this.composer && this.composerQuality !== key) {
       this.composer.dispose();
       this.gtao?.dispose();
@@ -135,7 +138,7 @@ export class RenderPipeline {
     }
     if (!this.composer) {
       this.composerQuality = key;
-      const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+      const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: msaa });
       // The ambient occlusion reads the depth of the scene as it was drawn (below).
       if (q.ao) target.depthTexture = new THREE.DepthTexture(1, 1);
       this.composer = new EffectComposer(r, target);
@@ -172,7 +175,11 @@ export class RenderPipeline {
         // Tame impossibly bright pixels first (a sun glint on water can be
         // brighter than the image can store, and would bloom into a white fog).
         this.composer.addPass(new ShaderPass(ClampShader));
-        this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.45, 0.5, 1.0));
+        const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.45, 0.5, 1.0);
+        // The glow is a soft blur, so it's worked out at half the resolution.
+        const setSize = bloom.setSize.bind(bloom);
+        bloom.setSize = (w: number, h: number) => setSize(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2)));
+        this.composer.addPass(bloom);
       }
       if (q.grade) {
         this.grade = new ShaderPass(GradeShader);
