@@ -117,6 +117,13 @@ export const CONFIG = {
   render: {
     /** Shadows are switched on per quality preset; this is the master switch. */
     shadows: true,
+    /**
+     * How many built maps are kept ready in memory (each map + time of day +
+     * weather counts as one). Going back to one of these loads faster; older
+     * ones are freed, so memory doesn't keep growing the more maps you play.
+     * The menu background counts as one.
+     */
+    mapsKept: 3,
   },
 };
 

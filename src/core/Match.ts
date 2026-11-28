@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { freeScene } from '../render/dispose';
 import { BOTS, CONFIG, GRENADES, PICKUPS, REWARDS, RIVALS, TACTICAL, TEAMS, WEAPONS, type DamageSource } from '../config';
 import { audio } from '../audio/AudioEngine';
 import { music } from '../audio/Music';
@@ -811,12 +812,7 @@ export class Match {
     this.mode.dispose?.();
     this.weapons.setLoadout(null);
     resetRules();
-    (this.scene.userData.skyEnv as THREE.Texture | undefined)?.dispose();
-    this.scene.traverse((o) => {
-      if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments || o instanceof THREE.Line || o instanceof THREE.Points) {
-        if (!o.geometry.userData.cached) o.geometry.dispose();
-      }
-    });
+    freeScene(this.scene);
   }
 }
 

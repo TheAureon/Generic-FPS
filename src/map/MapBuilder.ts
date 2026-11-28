@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { getMaterial, getTileSize, type SurfaceId } from '../assets/materials';
 import { CollisionWorld } from '../core/CollisionWorld';
+import { CONFIG } from '../config';
 import { currentQuality } from '../render/quality';
 import { barrierCollision, BOARDS, BRICKS, CONCRETE_PANELS, crateFrame, faceSampler, jerseyBarrier, logRelief, rampDetail, relief, RUIN_STONES, skirting, stairSteps, STONE_BLOCKS } from './details';
 import { buildModel, windowFrameParts, type ModelPart } from './models';
@@ -86,6 +87,21 @@ function bounceAt(world: CollisionWorld, px: number, py: number, pz: number, n: 
  * menu background and every later match on the same map).
  */
 const bakeCache = new Map<string, { geos: { mat: SurfaceId; geo: THREE.BufferGeometry }[]; bounds: THREE.Box3 }>();
+
+/**
+ * Keeps only the most recently used built maps (CONFIG.render.mapsKept) and
+ * frees the rest, so memory doesn't keep growing the more maps you play. A map
+ * that's freed is simply built again (behind the loading screen) next time.
+ */
+function forgetOldMaps(): void {
+  const keep = Math.max(1, CONFIG.render.mapsKept);
+  for (const [key, old] of bakeCache) {
+    if (bakeCache.size <= keep) break;
+    bakeCache.delete(key);
+    // (If a scene still shows it, e.g. the menu background, the graphics card gets it back on its next draw.)
+    for (const { geo } of old.geos) geo.dispose();
+  }
+}
 
 /**
  * Surfaces with lots of vertices are merged per area (this many meters
@@ -246,7 +262,11 @@ export function buildMap(def: MapDef, scene: THREE.Scene, opts: BuildOptions = {
   // (Night and weather change the sun's color and strength, which are baked in too.)
   const cacheKey = `${def.id}:${detail ? 'detail' : 'plain'}:${leafy ? 'leafy' : ''}:${skyDef.sunElevation}:${skyDef.sunAzimuth}:${skyDef.sunColor}:${skyDef.sunIntensity ?? ''}:${skyDef.skyLight ?? ''}`;
   let baked = bakeCache.get(cacheKey);
-  if (!baked) {
+  if (baked) {
+    // Used again: move it to the back of the line (the most recently used are kept).
+    bakeCache.delete(cacheKey);
+    bakeCache.set(cacheKey, baked);
+  } else {
     const byMaterial = new Map<SurfaceId, THREE.BufferGeometry[]>();
     const put = (mat: SurfaceId, geo: THREE.BufferGeometry) => {
       if (!geo.getAttribute('uv')) applyWorldUVs(geo, getTileSize(mat));
@@ -370,6 +390,7 @@ export function buildMap(def: MapDef, scene: THREE.Scene, opts: BuildOptions = {
       }
     }
     bakeCache.set(cacheKey, (baked = { geos, bounds: bounds.clone() }));
+    forgetOldMaps();
   }
   bounds.copy(baked.bounds);
 

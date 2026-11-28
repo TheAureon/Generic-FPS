@@ -388,6 +388,8 @@ Open **Settings** from the main menu or the pause menu. Changes are saved automa
 
   **Loading screen**: starting a match shows the map, the mode, a progress bar and a tip while the map is built and the graphics card is prepared, so the first seconds of play don't stutter. Opening the game shows a short loading screen too, while the code and models (the guns and the soldier) load.
 
+  **Memory stays steady however long you play**: when a match ends, everything it put on the graphics card is freed (its sun shadow map, which is 64 MB on High, its sky reflection and its soldiers' skeleton data). Built maps are kept ready so going back to one loads faster, but only the last 3 (each map + time of day + weather counts as one; change it with `mapsKept` in `src/config.ts`): older ones are freed and simply built again next time.
+
   On every setting the map has **baked lighting**: when a map loads, the game works out once how dark each corner is and how much light each wall lamp throws, and paints that onto the surfaces. That looks like many lights but costs almost nothing while playing. On Medium and High it also works out **bounced sunlight**: sunlit floors and walls throw a little warm light into nearby shade (under porches, into doorways and rooms with windows), and lamps get a soft glow halo. On the big outdoor maps the sun's shadows follow you, so they stay sharp wherever you are.
 
   Every window has a frame (wood on wooden buildings, dark painted steel on stone, aluminium elsewhere), with mullions on wide windows and a sill. Doorways have frames, and narrow doors in houses and offices have an open door standing against the wall. Shipping containers (Flatlands, Mountains, Museum) have ridged steel walls, cargo doors with locking bars, a frame and corner fittings, each in its own color. Soldiers pick up the color of lamps they walk past the same way, and so does the gun in your hands.
@@ -457,6 +459,7 @@ Each bot runs a state machine (`src/bots/BotBrain.ts`). Press **B** to see each 
 | `SURVIVAL`       | Wave growth, break between waves, health on wave clear |
 | `PICKUPS`        | How much pickups give and how long they take to come back |
 | `CONFIG.quality` | What Low / Medium / High graphics mean |
+| `CONFIG.render.mapsKept` | How many built maps stay ready in memory (default 3) |
 | `REWARDS` | Points for kills and medals, multikill time window, longshot distance, XP per difficulty, XP per level |
 
 Examples:

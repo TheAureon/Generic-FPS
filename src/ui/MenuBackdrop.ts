@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { freeScene } from '../render/dispose';
 import { createCharacterModel, type CharacterModel } from '../assets/characterModel';
 import { createWorldWeaponModel } from '../assets/weaponModels';
 import { CharacterAnimator, gunGrips } from '../bots/CharacterAnimator';
@@ -77,11 +78,7 @@ export class MenuBackdrop {
   /** Animate and point `camera` for the title (menu=false) or menus (menu=true). */
   /** Free GPU memory (when switching to another backdrop). */
   dispose(): void {
-    this.scene.traverse((o) => {
-      if (o instanceof THREE.Mesh || o instanceof THREE.Points || o instanceof THREE.LineSegments) {
-        if (!o.geometry.userData.cached) o.geometry.dispose();
-      }
-    });
+    freeScene(this.scene);
   }
 
   update(dt: number, camera: THREE.PerspectiveCamera, menu: boolean): void {

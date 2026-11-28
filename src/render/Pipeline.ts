@@ -55,7 +55,21 @@ export class RenderPipeline {
     let env: THREE.Texture | null = null;
     if (q.envMap) {
       const sky = scene.userData.sky as Sky | undefined;
-      if (sky) env = scene.userData.skyEnv ??= this.pmrem.fromScene(sky.reflectionScene(), 0, 0.1, 500).texture;
+      // (Kept on the scene, and freed with it: see freeScene in render/dispose.ts.)
+      if (sky) {
+        if (!scene.userData.skyEnvTarget) {
+          // The sky is captured once from a throwaway scene, which is freed straight after.
+          const capture = sky.reflectionScene();
+          scene.userData.skyEnvTarget = this.pmrem.fromScene(capture, 0, 0.1, 500);
+          capture.traverse((o) => {
+            if (o instanceof THREE.Mesh) {
+              o.geometry.dispose();
+              (o.material as THREE.Material).dispose();
+            }
+          });
+        }
+        env = (scene.userData.skyEnvTarget as THREE.WebGLRenderTarget).texture;
+      }
       else env = this.env;
     }
     if (scene.environment !== env) {
