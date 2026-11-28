@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { audio } from '../audio/AudioEngine';
 import { createWorldWeaponModel } from '../assets/weaponModels';
+import { freeObject } from '../render/dispose';
 import type { Bot } from '../bots/Bot';
 import type { NavNode } from '../bots/NavGraph';
 import { BOT_DIFFICULTY, PARTY_MODES, WEAPONS, type WeaponId } from '../config';
@@ -502,7 +503,10 @@ export class Zombies implements GameMode {
       if (d.openT < 0 || !d.obj.parent) continue;
       d.openT += dt;
       d.obj.position.y = d.spot.center.y + Math.min(1, d.openT) * d.spot.height;
-      if (d.openT > 1) d.obj.removeFromParent();
+      if (d.openT > 1) {
+        d.obj.removeFromParent();
+        freeObject(d.obj);
+      }
     }
     this.updateBarricades(dt);
 

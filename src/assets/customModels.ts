@@ -87,6 +87,10 @@ export async function loadCustomModels(): Promise<void> {
       }
       try {
         const gltf = await loader.loadAsync(url);
+        // Every copy of this gun shares these shapes: never free them with a match.
+        gltf.scene.traverse((o) => {
+          if (o instanceof THREE.Mesh) o.geometry.userData.cached = true;
+        });
         weaponScenes.set(id, gltf.scene);
       } catch (e) {
         console.warn(`Couldn't load the model for ${id}; using the built-in one.`, e);

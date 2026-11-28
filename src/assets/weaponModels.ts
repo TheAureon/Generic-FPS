@@ -339,9 +339,11 @@ export function createWeaponModel(id: WeaponId): THREE.Group {
  */
 export function createWorldWeaponModel(id: WeaponId): THREE.Group {
   const g = createWeaponModel(id);
-  if (!g.userData.custom) mergeMeshes(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.3 }));
+  if (!g.userData.custom) mergeMeshes(g, (worldGunMaterial ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.3 })));
   return g;
 }
+/** One material for every built-in gun in the world (their colors are in the shapes). */
+let worldGunMaterial: THREE.MeshStandardMaterial | null = null;
 
 /** Where a named marker inside a gun model is, in the gun's own coordinates (or null). */
 export function markerPosition(model: THREE.Object3D, name: string): THREE.Vector3 | null {

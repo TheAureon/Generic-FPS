@@ -12,7 +12,15 @@ import * as THREE from 'three';
 export function freeScene(scene: THREE.Scene): void {
   (scene.userData.skyEnvTarget as THREE.WebGLRenderTarget | undefined)?.dispose();
   delete scene.userData.skyEnvTarget;
-  scene.traverse((o) => {
+  freeObject(scene);
+}
+
+/**
+ * Frees what one object (and everything inside it) put on the graphics card,
+ * for things taken out of a scene for good (a bot's old gun, an opened door).
+ */
+export function freeObject(root: THREE.Object3D): void {
+  root.traverse((o) => {
     if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments || o instanceof THREE.Line || o instanceof THREE.Points) {
       if (!o.geometry.userData.cached) o.geometry.dispose();
     }

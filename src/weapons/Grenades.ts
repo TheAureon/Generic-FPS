@@ -63,36 +63,65 @@ interface Live {
   kind: GrenadeKind;
 }
 
+/**
+ * Grenade shapes and materials, made once and shared by every grenade thrown
+ * in every match (instead of new ones per throw or per match, which were
+ * never freed). Marked `cached` so ending a match doesn't free them.
+ */
+const SHARED = (() => {
+  const cached = <T extends THREE.BufferGeometry>(g: T): T => {
+    g.userData.cached = true;
+    return g;
+  };
+  return {
+    geo: {
+      body: cached(new THREE.SphereGeometry(0.055, 12, 10).scale(1, 1.15, 1)),
+      cap: cached(new THREE.CylinderGeometry(0.022, 0.026, 0.035, 10)),
+      lever: cached(new THREE.BoxGeometry(0.012, 0.07, 0.008)),
+      dot: cached(new THREE.SphereGeometry(0.012, 6, 5)),
+      can: cached(new THREE.CylinderGeometry(0.035, 0.035, 0.12, 12)),
+      band: cached(new THREE.CylinderGeometry(0.036, 0.036, 0.02, 12)),
+    },
+    mats: {
+      body: new THREE.MeshStandardMaterial({ color: 0x4b5a3a, roughness: 0.6, metalness: 0.2 }),
+      metal: new THREE.MeshStandardMaterial({ color: 0x8a8f96, roughness: 0.35, metalness: 0.8 }),
+      // A small red light so a live grenade is easy to spot.
+      light: new THREE.MeshBasicMaterial({ color: 0xff3020 }),
+    },
+    // Flashbang: grey can with a white band. Smoke: green can with a pale band.
+    cans: {
+      flash: {
+        body: new THREE.MeshStandardMaterial({ color: 0x6e7378, roughness: 0.5, metalness: 0.4 }),
+        band: new THREE.MeshStandardMaterial({ color: 0xe8e8e0, roughness: 0.6 }),
+      },
+      smoke: {
+        body: new THREE.MeshStandardMaterial({ color: 0x4a6a3c, roughness: 0.5, metalness: 0.4 }),
+        band: new THREE.MeshStandardMaterial({ color: 0xd8d0a0, roughness: 0.6 }),
+      },
+    },
+  };
+})();
+
 export class Grenades {
   private live: Live[] = [];
-  private geo: { body: THREE.BufferGeometry; cap: THREE.BufferGeometry; lever: THREE.BufferGeometry };
-  private mats: { body: THREE.Material; metal: THREE.Material; light: THREE.MeshBasicMaterial };
+  private geo: (typeof SHARED)['geo'];
+  private mats: (typeof SHARED)['mats'];
   private _d = new THREE.Vector3();
   private _c = new THREE.Vector3();
   private clouds: Cloud[] = [];
   private smokeMat: THREE.SpriteMaterial | null = null;
 
   constructor(private d: GrenadesDeps) {
-    this.geo = {
-      body: new THREE.SphereGeometry(0.055, 12, 10).scale(1, 1.15, 1),
-      cap: new THREE.CylinderGeometry(0.022, 0.026, 0.035, 10),
-      lever: new THREE.BoxGeometry(0.012, 0.07, 0.008),
-    };
-    this.mats = {
-      body: new THREE.MeshStandardMaterial({ color: 0x4b5a3a, roughness: 0.6, metalness: 0.2 }),
-      metal: new THREE.MeshStandardMaterial({ color: 0x8a8f96, roughness: 0.35, metalness: 0.8 }),
-      // A small red light so a live grenade is easy to spot.
-      light: new THREE.MeshBasicMaterial({ color: 0xff3020 }),
-    };
+    this.geo = SHARED.geo;
+    this.mats = SHARED.mats;
   }
 
   /** A flashbang (grey can with a white band) or smoke grenade (green can). */
   private makeCan(kind: 'flash' | 'smoke'): THREE.Group {
     const g = new THREE.Group();
-    const body = new THREE.MeshStandardMaterial({ color: kind === 'flash' ? 0x6e7378 : 0x4a6a3c, roughness: 0.5, metalness: 0.4 });
-    const band = new THREE.MeshStandardMaterial({ color: kind === 'flash' ? 0xe8e8e0 : 0xd8d0a0, roughness: 0.6 });
-    g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.12, 12), body));
-    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.02, 12), band);
+    const look = SHARED.cans[kind];
+    g.add(new THREE.Mesh(SHARED.geo.can, look.body));
+    const b = new THREE.Mesh(SHARED.geo.band, look.band);
     b.position.y = 0.02;
     const cap = new THREE.Mesh(this.geo.cap, this.mats.metal);
     cap.position.y = 0.075;
@@ -109,7 +138,7 @@ export class Grenades {
     const lever = new THREE.Mesh(this.geo.lever, this.mats.metal);
     lever.position.set(0.03, 0.045, 0);
     lever.rotation.z = -0.3;
-    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 5), this.mats.light);
+    const dot = new THREE.Mesh(this.geo.dot, this.mats.light);
     dot.position.set(0, 0.095, 0);
     g.add(cap, lever, dot);
     return g;

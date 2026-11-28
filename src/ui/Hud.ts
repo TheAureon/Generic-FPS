@@ -349,12 +349,19 @@ export class Hud {
   showScoreboard(rows: ScoreRow[] | null, title = '', extra: ScoreExtras = {}): void {
     this.challenges.boardOpen = !!rows;
     if (!rows) {
-      this.scoreboardEl.style.display = 'none';
+      if (this.boardHtml !== null) this.scoreboardEl.style.display = 'none';
+      this.boardHtml = null;
       return;
     }
-    this.scoreboardEl.style.display = 'block';
-    this.scoreboardEl.innerHTML = scoreTableHtml(rows, title, extra);
+    // Rebuilt only when something on it changes (not every frame while Tab is held).
+    const html = scoreTableHtml(rows, title, extra);
+    if (html === this.boardHtml) return;
+    if (this.boardHtml === null) this.scoreboardEl.style.display = 'block';
+    this.boardHtml = html;
+    this.scoreboardEl.innerHTML = html;
   }
+  /** What the scoreboard shows now (null: hidden). */
+  private boardHtml: string | null = null;
 
   updateVitals(health: number, armor: number): void {
     const P = CONFIG.player;

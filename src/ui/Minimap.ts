@@ -35,6 +35,9 @@ export class Minimap {
   private originZ = 0;
   private def: MapDef | null = null;
   private dpr = Math.min(2, window.devicePixelRatio || 1);
+  /** Still layers under and over the map (see draw). */
+  private under: HTMLCanvasElement | null = null;
+  private over: HTMLCanvasElement | null = null;
 
   constructor(parent: HTMLElement) {
     this.el = document.createElement('canvas');
@@ -170,17 +173,27 @@ export class Minimap {
     const g = this.ctx;
     const d = this.dpr;
     const r = SIZE / 2;
+    // The parts that never change (the dark disc under the map, and the rings,
+    // view cone, your arrow and rim on top) are drawn once and reused each frame.
+    this.under ??= this.paintLayer((c) => {
+      c.beginPath();
+      c.arc(r, r, r - 1, 0, Math.PI * 2);
+      c.clip();
+      const bg = c.createRadialGradient(r, r, 0, r, r, r);
+      bg.addColorStop(0, 'rgba(26, 31, 40, 0.82)');
+      bg.addColorStop(1, 'rgba(12, 15, 20, 0.88)');
+      c.fillStyle = bg;
+      c.fillRect(0, 0, SIZE, SIZE);
+    });
+    this.over ??= this.paintLayer((c) => this.paintOver(c));
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, this.el.width, this.el.height);
+    g.drawImage(this.under, 0, 0);
     g.setTransform(d, 0, 0, d, 0, 0);
-    g.clearRect(0, 0, SIZE, SIZE);
     g.save();
     g.beginPath();
     g.arc(r, r, r - 1, 0, Math.PI * 2);
     g.clip();
-    const bg = g.createRadialGradient(r, r, 0, r, r, r);
-    bg.addColorStop(0, 'rgba(26, 31, 40, 0.82)');
-    bg.addColorStop(1, 'rgba(12, 15, 20, 0.88)');
-    g.fillStyle = bg;
-    g.fillRect(0, 0, SIZE, SIZE);
 
     // World → radar: move the player to the center, then turn so "forward" is up.
     g.translate(r, r);
@@ -263,47 +276,9 @@ export class Minimap {
     }
     g.restore();
 
-    // Range rings (every 10 m) and your view cone.
-    g.strokeStyle = 'rgba(255, 255, 255, 0.07)';
-    g.lineWidth = 1;
-    for (let m = 10; m * SCALE < r; m += 10) {
-      g.beginPath();
-      g.arc(r, r, m * SCALE, 0, Math.PI * 2);
-      g.stroke();
-    }
-    const cone = g.createRadialGradient(r, r, 4, r, r, r * 0.85);
-    cone.addColorStop(0, 'rgba(232, 185, 58, 0.28)');
-    cone.addColorStop(1, 'rgba(232, 185, 58, 0)');
-    g.fillStyle = cone;
-    g.beginPath();
-    g.moveTo(r, r);
-    g.arc(r, r, r * 0.85, -Math.PI / 2 - 0.62, -Math.PI / 2 + 0.62);
-    g.closePath();
-    g.fill();
-
-    // You: an arrow in the middle, pointing up.
-    g.fillStyle = '#e8b93a';
-    g.strokeStyle = '#000';
-    g.lineWidth = 1;
-    g.beginPath();
-    g.moveTo(r, r - 7);
-    g.lineTo(r + 5, r + 5);
-    g.lineTo(r, r + 2);
-    g.lineTo(r - 5, r + 5);
-    g.closePath();
-    g.fill();
-    g.stroke();
-    // Rim: a dark ring with a thin gold line, plus a marker showing north.
-    g.strokeStyle = 'rgba(8, 10, 14, 0.9)';
-    g.lineWidth = 4;
-    g.beginPath();
-    g.arc(r, r, r - 2, 0, Math.PI * 2);
-    g.stroke();
-    g.strokeStyle = 'rgba(232, 185, 58, 0.55)';
-    g.lineWidth = 1.2;
-    g.beginPath();
-    g.arc(r, r, r - 4.5, 0, Math.PI * 2);
-    g.stroke();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(this.over, 0, 0);
+    g.setTransform(d, 0, 0, d, 0, 0);
     // North (-Z in the world) turns with you, like the map.
     const nx = r + Math.sin(yaw) * (r - 14), ny = r - Math.cos(yaw) * (r - 14);
     g.fillStyle = 'rgba(8, 10, 14, 0.85)';
@@ -315,5 +290,61 @@ export class Minimap {
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText('N', nx, ny + 0.5);
+  }
+  /** The still parts drawn on top: range rings (every 10 m), your view cone, your arrow, the rim. */
+  private paintOver(c: CanvasRenderingContext2D): void {
+    const r = SIZE / 2;
+    // Range rings (every 10 m) and your view cone.
+    c.strokeStyle = 'rgba(255, 255, 255, 0.07)';
+    c.lineWidth = 1;
+    for (let m = 10; m * SCALE < r; m += 10) {
+      c.beginPath();
+      c.arc(r, r, m * SCALE, 0, Math.PI * 2);
+      c.stroke();
+    }
+    const cone = c.createRadialGradient(r, r, 4, r, r, r * 0.85);
+    cone.addColorStop(0, 'rgba(232, 185, 58, 0.28)');
+    cone.addColorStop(1, 'rgba(232, 185, 58, 0)');
+    c.fillStyle = cone;
+    c.beginPath();
+    c.moveTo(r, r);
+    c.arc(r, r, r * 0.85, -Math.PI / 2 - 0.62, -Math.PI / 2 + 0.62);
+    c.closePath();
+    c.fill();
+
+    // You: an arrow in the middle, pointing up.
+    c.fillStyle = '#e8b93a';
+    c.strokeStyle = '#000';
+    c.lineWidth = 1;
+    c.beginPath();
+    c.moveTo(r, r - 7);
+    c.lineTo(r + 5, r + 5);
+    c.lineTo(r, r + 2);
+    c.lineTo(r - 5, r + 5);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    // Rim: a dark ring with a thin gold line, plus a marker showing north.
+    c.strokeStyle = 'rgba(8, 10, 14, 0.9)';
+    c.lineWidth = 4;
+    c.beginPath();
+    c.arc(r, r, r - 2, 0, Math.PI * 2);
+    c.stroke();
+    c.strokeStyle = 'rgba(232, 185, 58, 0.55)';
+    c.lineWidth = 1.2;
+    c.beginPath();
+    c.arc(r, r, r - 4.5, 0, Math.PI * 2);
+    c.stroke();
+  }
+
+  /** A still layer of the radar, drawn once at full sharpness. */
+  private paintLayer(paint: (c: CanvasRenderingContext2D) => void): HTMLCanvasElement {
+    const canvas = document.createElement('canvas');
+    canvas.width = this.el.width;
+    canvas.height = this.el.height;
+    const c = canvas.getContext('2d')!;
+    c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    paint(c);
+    return canvas;
   }
 }

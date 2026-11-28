@@ -54,65 +54,73 @@ interface Stuck {
 const _d = new THREE.Vector3();
 const _n = new THREE.Vector3();
 
+/**
+ * The shapes and materials of knives, crossbow bolts and rockets, made once
+ * and shared by every one thrown (instead of new shapes for each throw, which
+ * were never freed). Marked `cached` so ending a match doesn't free them.
+ */
+const SHARED = (() => {
+  const cached = <T extends THREE.BufferGeometry>(g: T): T => {
+    g.userData.cached = true;
+    return g;
+  };
+  const mats = {
+    blade: new THREE.MeshStandardMaterial({ color: 0xc8ccd0, metalness: 0.9, roughness: 0.25 }),
+    grip: new THREE.MeshStandardMaterial({ color: 0x1e1e20, roughness: 0.8 }),
+    olive: new THREE.MeshStandardMaterial({ color: 0x4b5a3a, roughness: 0.6 }),
+    flame: new THREE.MeshBasicMaterial({ color: 0xffb050 }),
+  };
+  type Part = [THREE.BufferGeometry, THREE.Material];
+  const knife: Part[] = [
+    [cached(new THREE.BoxGeometry(0.004, 0.022, 0.13).translate(0, 0, -0.065)), mats.blade],
+    [cached(new THREE.ConeGeometry(0.011, 0.04, 4).rotateX(-Math.PI / 2).scale(0.35, 1, 1).translate(0, 0, -0.15)), mats.blade],
+    [cached(new THREE.BoxGeometry(0.008, 0.02, 0.09).translate(0, 0, 0.045)), mats.grip],
+  ];
+  // A crossbow bolt: shaft along -Z.
+  const bolt: Part[] = [
+    [cached(new THREE.CylinderGeometry(0.004, 0.004, 0.34, 6).rotateX(Math.PI / 2)), mats.blade],
+    [cached(new THREE.ConeGeometry(0.008, 0.03, 4).rotateX(-Math.PI / 2).translate(0, 0, -0.18)), mats.blade],
+    [cached(new THREE.BoxGeometry(0.002, 0.02, 0.04).translate(0, 0, 0.14)), mats.grip],
+  ];
+  // A rocket: olive body, nose cone, tail fins, glowing exhaust.
+  const rocket: Part[] = [
+    [cached(new THREE.CylinderGeometry(0.04, 0.04, 0.3, 10).rotateX(Math.PI / 2)), mats.olive],
+    [cached(new THREE.ConeGeometry(0.04, 0.14, 10).rotateX(-Math.PI / 2).translate(0, 0, -0.22)), mats.olive],
+    [cached(new THREE.BoxGeometry(0.16, 0.004, 0.06).translate(0, 0, 0.15)), mats.grip],
+    [cached(new THREE.BoxGeometry(0.004, 0.16, 0.06).translate(0, 0, 0.15)), mats.grip],
+    [cached(new THREE.SphereGeometry(0.035, 8, 6).translate(0, 0, 0.17)), mats.flame],
+  ];
+  return { mats, knife, bolt, rocket };
+})();
+
+/** A projectile from shared parts: an outer group (aimed along the flight) and an inner one that spins. */
+function assemble(parts: [THREE.BufferGeometry, THREE.Material][]): THREE.Group {
+  const g = new THREE.Group();
+  const spin = new THREE.Group();
+  for (const [geo, mat] of parts) spin.add(new THREE.Mesh(geo, mat));
+  g.add(spin);
+  return g;
+}
+
 export class Knives {
   private flying: Flying[] = [];
   private stuck: Stuck[] = [];
-  private mats = {
-    blade: new THREE.MeshStandardMaterial({ color: 0xc8ccd0, metalness: 0.9, roughness: 0.25 }),
-    grip: new THREE.MeshStandardMaterial({ color: 0x1e1e20, roughness: 0.8 }),
-  };
 
   constructor(private d: KnivesDeps) {}
 
   /** A throwing knife: blade along -Z (the way it flies). */
   makeModel(): THREE.Group {
-    const g = new THREE.Group();
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.022, 0.13).translate(0, 0, -0.065), this.mats.blade);
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.04, 4).rotateX(-Math.PI / 2).scale(0.35, 1, 1).translate(0, 0, -0.15), this.mats.blade);
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.02, 0.09).translate(0, 0, 0.045), this.mats.grip);
-    const spin = new THREE.Group();
-    spin.add(blade, tip, grip);
-    g.add(spin);
-    return g;
+    return assemble(SHARED.knife);
   }
 
   throw(from: THREE.Vector3, velocity: THREE.Vector3, thrower: string, kind: ProjectileKind = 'knife', opts?: ProjectileOpts): void {
     const K = TACTICAL.knife;
-    const mesh = kind === 'knife' ? this.makeModel() : kind === 'bolt' ? this.makeBolt() : this.makeRocket();
+    const mesh = kind === 'knife' ? this.makeModel() : kind === 'bolt' ? assemble(SHARED.bolt) : assemble(SHARED.rocket);
     mesh.position.copy(from);
     this.d.scene.add(mesh);
     opts ??= { damage: K.damage, headshotMultiplier: 1, gravity: K.gravity, weapon: 'knife' };
     this.flying.push({ mesh, pos: from.clone(), vel: velocity.clone(), thrower, age: 0, kind, opts, trail: 0 });
     if (kind === 'knife') audio.play('knife_throw', { position: from });
-  }
-
-  /** A crossbow bolt: shaft along -Z (no spinning part). */
-  private makeBolt(): THREE.Group {
-    const g = new THREE.Group();
-    const spin = new THREE.Group();
-    spin.add(
-      new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.34, 6).rotateX(Math.PI / 2), this.mats.blade),
-      new THREE.Mesh(new THREE.ConeGeometry(0.008, 0.03, 4).rotateX(-Math.PI / 2).translate(0, 0, -0.18), this.mats.blade),
-      new THREE.Mesh(new THREE.BoxGeometry(0.002, 0.02, 0.04).translate(0, 0, 0.14), this.mats.grip),
-    );
-    g.add(spin);
-    return g;
-  }
-
-  /** A rocket: olive body, nose cone, tail fins. */
-  private makeRocket(): THREE.Group {
-    const g = new THREE.Group();
-    const olive = new THREE.MeshStandardMaterial({ color: 0x4b5a3a, roughness: 0.6 });
-    const spin = new THREE.Group();
-    spin.add(
-      new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.3, 10).rotateX(Math.PI / 2), olive),
-      new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.14, 10).rotateX(-Math.PI / 2).translate(0, 0, -0.22), olive),
-      new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.004, 0.06).translate(0, 0, 0.15), this.mats.grip),
-      new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.16, 0.06).translate(0, 0, 0.15), this.mats.grip),
-      new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6).translate(0, 0, 0.17), new THREE.MeshBasicMaterial({ color: 0xffb050 })),
-    );
-    g.add(spin);
-    return g;
   }
 
   /** Knives lying around (or stuck in walls) that `name` can pick up from `pos`: returns how many were picked up. */

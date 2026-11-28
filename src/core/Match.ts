@@ -808,11 +808,13 @@ export class Match {
 
   /** Free GPU memory and stop listening to events. */
   dispose(): void {
+    // First, while everything is still in the scene (the cleanups below take
+    // things out of it, and those would otherwise never be freed).
+    freeScene(this.scene);
     for (const u of this.unsubscribers) u();
     this.mode.dispose?.();
     this.weapons.setLoadout(null);
     resetRules();
-    freeScene(this.scene);
   }
 }
 

@@ -4,6 +4,7 @@ import { audio } from '../audio/AudioEngine';
 import type { SoundId } from '../audio/sounds';
 import { createCharacterModel, type CharacterModel } from '../assets/characterModel';
 import { createWorldWeaponModel } from '../assets/weaponModels';
+import { freeObject } from '../render/dispose';
 import { CharacterBody } from '../core/CharacterBody';
 import type { CollisionWorld } from '../core/CollisionWorld';
 import { CharacterHitbox, type Damageable, type DamageInfo } from '../core/Hitbox';
@@ -153,6 +154,7 @@ export class Bot implements Damageable, Trackable {
     this.refillAmmo();
     const old = this.weaponModel;
     old.parent?.remove(old);
+    freeObject(old); // (Gun Game and playlists swap guns every kill: free the old one.)
     this.weaponModel = createWorldWeaponModel(id);
     this.weaponModel.scale.setScalar(1.1);
     this.model.hand.add(this.weaponModel);
