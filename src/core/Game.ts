@@ -18,6 +18,7 @@ import { Match } from './Match';
 import { PhotoMode } from './PhotoMode';
 import { dailyConfig } from '../modes/Daily';
 import { settings } from './Settings';
+import { FramePacer } from './FramePacer';
 import { LoadingScreen } from '../ui/LoadingScreen';
 
 /** Physics runs at a fixed rate so movement feels the same at any frame rate. */
@@ -48,6 +49,8 @@ export class Game {
 
   private state: State = 'menu';
   private clock = new THREE.Clock();
+  /** Keeps the frame rate even (Settings → Frame rate). */
+  private pacer = new FramePacer(() => settings.get().frameRate ?? 'auto');
   private accumulator = 0;
   private lastConfig: MatchConfig | null = null;
   private backdrop: MenuBackdrop | null = null;
@@ -120,13 +123,16 @@ export class Game {
     if (q !== this.appliedQuality) {
       this.appliedQuality = q;
       this.pipeline.qualityChanged();
+      this.pacer.reset();
     }
   }
   private appliedQuality: unknown = null;
 
   start(): void {
     this.clock.start();
-    this.renderer.setAnimationLoop(() => this.frame());
+    this.renderer.setAnimationLoop((t) => {
+      if (this.pacer.tick(t)) this.frame();
+    });
   }
 
   // ---- Flow between screens -------------------------------------------------
@@ -164,6 +170,7 @@ export class Game {
     if (id !== this.loadId || this.match !== m) return;
     this.loading.hide();
     this.clock.getDelta(); // (Don't count the loading time as a game frame.)
+    this.pacer.reset(); // (A new map: Auto tries the full frame rate again.)
     this.state = 'paused';
     if (this.input.locked || this.forcePlay) {
       this.state = 'playing';

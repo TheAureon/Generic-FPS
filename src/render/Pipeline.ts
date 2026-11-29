@@ -1,13 +1,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { CONFIG } from '../config';
-import { currentQuality } from './quality';
+import { currentQuality, type QualityProfile } from './quality';
 import type { Sky } from './Sky';
 
 /**
@@ -22,15 +19,10 @@ import type { Sky } from './Sky';
 export class RenderPipeline {
   private env: THREE.Texture;
   private pmrem: THREE.PMREMGenerator;
-  private composer: EffectComposer | null = null;
-  private composerQuality = '';
-  private renderPass: RenderPass | null = null;
-  private gtao: GTAOPass | null = null;
-  private grade: ShaderPass | null = null;
-  private gradeKey: unknown = undefined;
-  private size = new THREE.Vector2();
-  private ratio = 0;
+  private post: Post | null = null;
+  private postKey = '';
   private dirty = false;
+  private size = new THREE.Vector2();
 
   constructor(private renderer: THREE.WebGLRenderer) {
     this.pmrem = new THREE.PMREMGenerator(renderer);
@@ -93,25 +85,187 @@ export class RenderPipeline {
       r.render(scene, camera);
       return;
     }
-    this.ensureComposer(q);
-    this.renderPass!.scene = scene;
-    this.renderPass!.camera = camera;
+    const post = this.ensurePost(q);
+    post.render(scene, camera);
+  }
+
+  private ensurePost(q: QualityProfile): Post {
+    const key = `${q.bloom}|${q.ao}|${q.grade}`;
+    if (this.post && this.postKey !== key) {
+      this.post.dispose();
+      this.post = null;
+    }
+    if (!this.post) {
+      this.postKey = key;
+      this.post = new Post(this.renderer, q);
+    }
+    const r = this.renderer;
+    r.getSize(this.size);
+    const ratio = r.getPixelRatio();
+    this.post.setSize(Math.floor(this.size.x * ratio), Math.floor(this.size.y * ratio));
+    return this.post;
+  }
+}
+
+/**
+ * Medium and High: the scene is drawn into an off-screen picture (with
+ * smoothed edges), then finished in as few full-screen steps as possible.
+ *
+ * The finishing used to be a chain of separate full-screen steps (copy,
+ * shade the corners, tame bright pixels, add the glow, color-grade, then
+ * tone-map to the screen), each one reading and writing the whole picture,
+ * and each into an edge-smoothed picture that has 4 values per pixel. Now
+ * the corner shading, glow and grading are worked out the same way, but all
+ * put together in one last step straight to the screen. Same math, same
+ * resolution, same picture; far less reading and writing per frame.
+ */
+class Post {
+  private target: THREE.WebGLRenderTarget;
+  private gtao: GTAOPass | null = null;
+  private bloom: UnrealBloomPass | null = null;
+  private highPass: THREE.ShaderMaterial | null = null;
+  private finish: THREE.ShaderMaterial;
+  private quad: FullScreenQuad;
+  private gradeKey: unknown = undefined;
+  private width = 0;
+  private height = 0;
+  private outputKey = '';
+  private clearColor = new THREE.Color();
+
+  constructor(private renderer: THREE.WebGLRenderer, q: QualityProfile) {
+    this.target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+    // The ambient occlusion reads the depth of the scene as it was drawn.
+    if (q.ao) this.target.depthTexture = new THREE.DepthTexture(1, 1);
+
+    const defines: Record<string, string> = {};
+    if (q.ao) {
+      defines.USE_AO = '';
+      // Ambient occlusion, worked out at half resolution (it's soft anyway).
+      const gtao = new GTAOPass(new THREE.Scene(), new THREE.PerspectiveCamera(), 2, 2);
+      // Work from the depth of the picture just drawn, instead of drawing the
+      // whole scene a second time (every wall, prop and soldier) just for this.
+      // The surface directions it needs are worked out from that depth.
+      gtao.setGBuffer(this.target.depthTexture!);
+      (gtao as unknown as { normalRenderTarget: THREE.WebGLRenderTarget }).normalRenderTarget.dispose(); // (its own extra drawing went into this: not needed now)
+      gtao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.4, thickness: 1.2, scale: 1.1, samples: 12 });
+      // Only work out the shading here; it's applied in the last step.
+      gtao.output = GTAOPass.OUTPUT.Off;
+      gtao.blendIntensity = 0.85;
+      this.gtao = gtao;
+    }
+    // Only really bright things glow (lamp panels, visors, flashes, sparks).
+    if (q.bloom) {
+      defines.USE_BLOOM = '';
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.45, 0.5, 1.0);
+      // What glows is picked from the finished scene (with the corner shading,
+      // and impossibly bright pixels tamed first, as before).
+      const hp = this.bloom.materialHighPassFilter;
+      this.highPass = new THREE.ShaderMaterial({
+        defines: { ...defines },
+        uniforms: {
+          tDiffuse: { value: null },
+          tAO: { value: null },
+          aoIntensity: { value: 0 },
+          luminosityThreshold: hp.uniforms.luminosityThreshold,
+          smoothWidth: hp.uniforms.smoothWidth,
+          defaultColor: hp.uniforms.defaultColor,
+          defaultOpacity: hp.uniforms.defaultOpacity,
+        },
+        vertexShader: QUAD_VERTEX,
+        fragmentShader: HIGH_PASS_FRAGMENT,
+      });
+    }
+    if (q.grade) defines.USE_GRADE = '';
+    this.finish = new THREE.ShaderMaterial({
+      name: 'FinishShader',
+      defines,
+      uniforms: {
+        tDiffuse: { value: null },
+        tAO: { value: null },
+        aoIntensity: { value: 0 },
+        tBloom: { value: null },
+        toneMappingExposure: { value: 1 },
+        ...THREE.UniformsUtils.clone(GRADE_UNIFORMS),
+      },
+      vertexShader: QUAD_VERTEX,
+      fragmentShader: FINISH_FRAGMENT,
+      depthTest: false,
+      depthWrite: false,
+      // (Tone mapping is done in the shader itself, as in three.js's OutputPass.)
+      toneMapped: false,
+    });
+    this.quad = new FullScreenQuad(this.finish);
+  }
+
+  setSize(w: number, h: number): void {
+    if (w === this.width && h === this.height) return;
+    this.width = w;
+    this.height = h;
+    this.target.setSize(w, h);
+    // (Both take the full size and work at half of it inside, as before.)
+    this.gtao?.setSize(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2)));
+    this.bloom?.setSize(w, h);
+  }
+
+  render(scene: THREE.Scene, camera: THREE.Camera): void {
+    const r = this.renderer;
+    // 1. The scene, with smoothed edges.
+    r.setRenderTarget(this.target);
+    r.clear();
+    r.render(scene, camera);
+
+    // 2. Soft shading where things meet (worked out, not yet applied).
+    const fin = this.finish.uniforms;
     if (this.gtao) {
       this.gtao.scene = scene;
       this.gtao.camera = camera;
+      this.gtao.render(r, this.target, this.target, 0, false);
+      fin.tAO.value = this.gtao.pdRenderTarget.texture;
+      fin.aoIntensity.value = this.gtao.blendIntensity;
     }
+
+    // 3. The glow around bright things (worked out, not yet applied).
+    if (this.bloom && this.highPass) {
+      const hp = this.highPass.uniforms;
+      hp.tDiffuse.value = this.target.texture;
+      hp.tAO.value = fin.tAO.value;
+      hp.aoIntensity.value = fin.aoIntensity.value;
+      fin.tBloom.value = renderBloom(r, this.bloom, this.highPass, this.clearColor);
+    }
+
+    // 4. Put it all together, color-grade and tone-map, straight to the screen.
     this.updateGrade(scene);
-    this.composer!.render();
+    this.updateOutput();
+    fin.tDiffuse.value = this.target.texture;
+    fin.toneMappingExposure.value = r.toneMappingExposure;
+    r.setRenderTarget(null);
+    this.quad.material = this.finish;
+    this.quad.render(r);
+  }
+
+  /** Tone mapping and color space, as the renderer is set up (like three.js's OutputPass). */
+  private updateOutput(): void {
+    const r = this.renderer;
+    const key = `${r.toneMapping}|${r.outputColorSpace}`;
+    if (key === this.outputKey) return;
+    this.outputKey = key;
+    const d = this.finish.defines;
+    for (const k of Object.values(TONE_DEFINES)) delete d[k];
+    delete d.SRGB_TRANSFER;
+    if (THREE.ColorManagement.getTransfer(r.outputColorSpace) === THREE.SRGBTransfer) d.SRGB_TRANSFER = '';
+    const tm = TONE_DEFINES[r.toneMapping];
+    if (tm) d[tm] = '';
+    this.finish.needsUpdate = true;
   }
 
   /** Color grading follows the map's light: highlights take the sun's color, shadows the sky's. */
   private updateGrade(scene: THREE.Scene): void {
-    if (!this.grade) return;
+    if (!('USE_GRADE' in this.finish.defines)) return;
     const sky = scene.userData.sky as Sky | undefined;
     const key = sky ? sky.def : null;
     if (this.gradeKey === key) return;
     this.gradeKey = key;
-    const u = this.grade.uniforms;
+    const u = this.finish.uniforms;
     const sun = new THREE.Color(sky?.def.sunColor ?? 0xfff1dd);
     const zen = new THREE.Color(sky?.def.zenith ?? 0x4a7fbf);
     const norm = (c: THREE.Color) => c.multiplyScalar(3 / (c.r + c.g + c.b + 1e-3));
@@ -120,120 +274,174 @@ export class RenderPipeline {
     u.shadowTint.value.copy(norm(new THREE.Color(1, 0.99, 0.97).lerp(zen, 0.1)));
   }
 
-  private ensureComposer(q: ReturnType<typeof currentQuality>): void {
-    const r = this.renderer;
-    r.getSize(this.size);
-    const ratio = r.getPixelRatio();
-    const key = `${q.bloom}|${q.ao}|${q.grade}`;
-    if (this.composer && this.composerQuality !== key) {
-      this.composer.dispose();
-      this.gtao?.dispose();
-      this.composer = null;
-      this.gtao = null;
-      this.grade = null;
-      this.gradeKey = undefined;
-    }
-    if (!this.composer) {
-      this.composerQuality = key;
-      const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
-      // The ambient occlusion reads the depth of the scene as it was drawn (below).
-      if (q.ao) target.depthTexture = new THREE.DepthTexture(1, 1);
-      this.composer = new EffectComposer(r, target);
-      this.renderPass = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
-      this.composer.addPass(this.renderPass);
-      if (q.ao) {
-        // Ambient occlusion, worked out at half resolution (it's soft anyway).
-        const gtao = new GTAOPass(new THREE.Scene(), new THREE.PerspectiveCamera(), 2, 2);
-        // Work from the depth of the picture just drawn, instead of drawing the
-        // whole scene a second time (every wall, prop and soldier) just for this.
-        // The surface directions it needs are worked out from that depth.
-        gtao.setGBuffer(target.depthTexture!);
-        (gtao as unknown as { normalRenderTarget: THREE.WebGLRenderTarget }).normalRenderTarget.dispose(); // (its own extra drawing went into this: not needed now)
-        const renderAO = gtao.render.bind(gtao);
-        gtao.render = (renderer, writeBuffer, readBuffer, ...rest) => {
-          // The composer switches between two pictures: use whichever was just drawn into.
-          const depth = readBuffer.depthTexture;
-          if (depth && gtao.depthTexture !== depth) {
-            gtao.depthTexture = depth;
-            gtao.gtaoMaterial.uniforms.tDepth.value = depth;
-            gtao.pdMaterial.uniforms.tDepth.value = depth;
-          }
-          renderAO(renderer, writeBuffer, readBuffer, ...rest);
-        };
-        gtao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.4, thickness: 1.2, scale: 1.1, samples: 12 });
-        const setSize = gtao.setSize.bind(gtao);
-        gtao.setSize = (w: number, h: number) => setSize(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2)));
-        gtao.blendIntensity = 0.85;
-        this.gtao = gtao;
-        this.composer.addPass(gtao);
-      }
-      // Only really bright things glow (lamp panels, visors, flashes, sparks).
-      if (q.bloom) {
-        // Tame impossibly bright pixels first (a sun glint on water can be
-        // brighter than the image can store, and would bloom into a white fog).
-        this.composer.addPass(new ShaderPass(ClampShader));
-        this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.45, 0.5, 1.0));
-      }
-      if (q.grade) {
-        this.grade = new ShaderPass(GradeShader);
-        this.composer.addPass(this.grade);
-      }
-      this.composer.addPass(new OutputPass());
-      this.ratio = 0;
-    }
-    if (this.ratio !== ratio || this.composer.renderTarget1.width !== Math.floor(this.size.x * ratio)) {
-      this.ratio = ratio;
-      this.composer.setPixelRatio(ratio);
-      this.composer.setSize(this.size.x, this.size.y);
-    }
+  dispose(): void {
+    this.target.depthTexture?.dispose();
+    this.target.dispose();
+    this.gtao?.dispose();
+    this.bloom?.dispose();
+    this.highPass?.dispose();
+    this.finish.dispose();
+    this.quad.dispose();
   }
 }
 
-/** Limits each pixel's brightness (and clears broken pixels) before the bloom. */
-const ClampShader = {
-  uniforms: { tDiffuse: { value: null as THREE.Texture | null } },
-  vertexShader: /* glsl */ `
-    varying vec2 vUv;
-    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
-  `,
-  fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse;
-    varying vec2 vUv;
-    void main() {
-      vec4 tex = texture2D(tDiffuse, vUv);
-      vec3 c = tex.rgb;
-      if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0);
-      gl_FragColor = vec4(clamp(c, 0.0, 12.0), tex.a);
-    }
-  `,
+const TONE_DEFINES: Partial<Record<THREE.ToneMapping, string>> = {
+  [THREE.LinearToneMapping]: 'LINEAR_TONE_MAPPING',
+  [THREE.ReinhardToneMapping]: 'REINHARD_TONE_MAPPING',
+  [THREE.CineonToneMapping]: 'CINEON_TONE_MAPPING',
+  [THREE.ACESFilmicToneMapping]: 'ACES_FILMIC_TONE_MAPPING',
+  [THREE.AgXToneMapping]: 'AGX_TONE_MAPPING',
+  [THREE.NeutralToneMapping]: 'NEUTRAL_TONE_MAPPING',
 };
 
 /**
- * Color grading (in linear light, before tone mapping): a touch more
- * color, warm highlights and cool shadows (from the sky), a gentle
- * S-curve, and a soft vignette.
+ * The glow, as three.js's UnrealBloomPass works it out (same steps, sizes
+ * and blur), except that it's left in its own picture for the last step to
+ * add, instead of being added onto the full-size scene in a step of its own.
  */
-const GradeShader = {
-  uniforms: {
-    tDiffuse: { value: null as THREE.Texture | null },
-    saturation: { value: 1.12 },
-    contrast: { value: 1.08 },
-    vignette: { value: 0.32 },
-    highlightTint: { value: new THREE.Color(1.03, 1.0, 0.95) },
-    shadowTint: { value: new THREE.Color(0.95, 0.99, 1.06) },
-  },
-  vertexShader: /* glsl */ `
-    varying vec2 vUv;
-    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
-  `,
-  fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse;
-    uniform float saturation, contrast, vignette;
-    uniform vec3 highlightTint, shadowTint;
-    varying vec2 vUv;
-    void main() {
-      vec4 tex = texture2D(tDiffuse, vUv);
-      vec3 c = max(tex.rgb, vec3(0.0));
+function renderBloom(r: THREE.WebGLRenderer, b: UnrealBloomPass, highPass: THREE.ShaderMaterial, oldClear: THREE.Color): THREE.Texture {
+  r.getClearColor(oldClear);
+  const oldAlpha = r.getClearAlpha();
+  const oldAutoClear = r.autoClear;
+  r.autoClear = false;
+  r.setClearColor(b.clearColor, 0);
+  const quad = b.fsQuad;
+  // 1. The bright parts.
+  highPass.uniforms.luminosityThreshold.value = b.threshold;
+  quad.material = highPass;
+  r.setRenderTarget(b.renderTargetBright);
+  r.clear();
+  quad.render(r);
+  // 2. Blur them, at smaller and smaller sizes.
+  let input = b.renderTargetBright;
+  for (let i = 0; i < b.nMips; i++) {
+    const m = b.separableBlurMaterials[i];
+    quad.material = m;
+    m.uniforms.colorTexture.value = input.texture;
+    m.uniforms.direction.value = BLUR.BlurDirectionX;
+    r.setRenderTarget(b.renderTargetsHorizontal[i]);
+    r.clear();
+    quad.render(r);
+    m.uniforms.colorTexture.value = b.renderTargetsHorizontal[i].texture;
+    m.uniforms.direction.value = BLUR.BlurDirectionY;
+    r.setRenderTarget(b.renderTargetsVertical[i]);
+    r.clear();
+    quad.render(r);
+    input = b.renderTargetsVertical[i];
+  }
+  // 3. Combine the blurs into the glow.
+  const c = b.compositeMaterial;
+  quad.material = c;
+  c.uniforms.bloomStrength.value = b.strength;
+  c.uniforms.bloomRadius.value = b.radius;
+  c.uniforms.bloomTintColors.value = b.bloomTintColors;
+  r.setRenderTarget(b.renderTargetsHorizontal[0]);
+  r.clear();
+  quad.render(r);
+  r.setClearColor(oldClear, oldAlpha);
+  r.autoClear = oldAutoClear;
+  return b.renderTargetsHorizontal[0].texture;
+}
+
+const BLUR = UnrealBloomPass as unknown as { BlurDirectionX: THREE.Vector2; BlurDirectionY: THREE.Vector2 };
+
+const QUAD_VERTEX = /* glsl */ `
+  varying vec2 vUv;
+  void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+`;
+
+/**
+ * The scene as the earlier steps left it: with the corner shading applied
+ * (GTAOPass's blend: multiply by mix(1, ao, intensity)) and, when there's a
+ * glow, impossibly bright or broken pixels tamed first (the glow would turn
+ * them into a white fog).
+ */
+const SCENE_COLOR = /* glsl */ `
+  uniform sampler2D tDiffuse;
+  uniform sampler2D tAO;
+  uniform float aoIntensity;
+  vec3 sceneTexel(vec3 c, vec2 uv) {
+    #ifdef USE_AO
+      c *= mix(vec3(1.0), texture2D(tAO, uv).rgb, aoIntensity);
+    #endif
+    #ifdef USE_BLOOM
+      if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0);
+      c = clamp(c, 0.0, 12.0);
+    #endif
+    return c;
+  }
+  /** At a pixel of the full-size picture. */
+  vec3 sceneColor(vec2 uv) {
+    return sceneTexel(texture2D(tDiffuse, uv).rgb, uv);
+  }
+  /**
+   * Read from a smaller picture (the glow's): the full-size pixels around
+   * the spot, each finished as above and then blended, exactly like reading
+   * the finished full-size picture used to.
+   */
+  vec3 sceneColorSmooth(vec2 uv) {
+    vec2 size = vec2(textureSize(tDiffuse, 0));
+    vec2 f = uv * size - 0.5;
+    vec2 base = floor(f);
+    vec2 w = f - base;
+    ivec2 p = ivec2(base);
+    ivec2 hi = ivec2(size) - 1;
+    vec3 c[4];
+    for (int i = 0; i < 4; i++) {
+      ivec2 q = clamp(p + ivec2(i & 1, i >> 1), ivec2(0), hi);
+      c[i] = sceneTexel(texelFetch(tDiffuse, q, 0).rgb, (vec2(q) + 0.5) / size);
+    }
+    return mix(mix(c[0], c[1], w.x), mix(c[2], c[3], w.x), w.y);
+  }
+`;
+
+/** Picks out the bright parts for the glow (three.js's LuminosityHighPassShader, on the scene above). */
+const HIGH_PASS_FRAGMENT = /* glsl */ `
+  ${SCENE_COLOR}
+  uniform vec3 defaultColor;
+  uniform float defaultOpacity;
+  uniform float luminosityThreshold;
+  uniform float smoothWidth;
+  varying vec2 vUv;
+  void main() {
+    vec4 texel = vec4(sceneColorSmooth(vUv), 1.0);
+    float v = luminance(texel.xyz);
+    vec4 outputColor = vec4(defaultColor.rgb, defaultOpacity);
+    float alpha = smoothstep(luminosityThreshold, luminosityThreshold + smoothWidth, v);
+    gl_FragColor = mix(outputColor, texel, alpha);
+  }
+`;
+
+/**
+ * The last step: scene (with corner shading) + glow, then color grading
+ * (in linear light: a touch more color, warm highlights and cool shadows
+ * from the sky, a gentle S-curve and a soft vignette), then tone mapping
+ * and conversion for the screen.
+ */
+const GRADE_UNIFORMS = {
+  saturation: { value: 1.12 },
+  contrast: { value: 1.08 },
+  vignette: { value: 0.32 },
+  highlightTint: { value: new THREE.Color(1.03, 1.0, 0.95) },
+  shadowTint: { value: new THREE.Color(0.95, 0.99, 1.06) },
+};
+
+const FINISH_FRAGMENT = /* glsl */ `
+  ${SCENE_COLOR}
+  uniform sampler2D tBloom;
+  uniform float saturation, contrast, vignette;
+  uniform vec3 highlightTint, shadowTint;
+  varying vec2 vUv;
+  #include <tonemapping_pars_fragment>
+  void main() {
+    vec3 c = sceneColor(vUv);
+    #ifdef USE_BLOOM
+      // (Added as UnrealBloomPass adds it: weighted by its own alpha.)
+      vec4 glow = texture2D(tBloom, vUv);
+      c += glow.rgb * glow.a;
+    #endif
+    #ifdef USE_GRADE
+      c = max(c, vec3(0.0));
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c = mix(vec3(l), c, saturation);
       float t = l / (l + 0.35);
@@ -242,7 +450,23 @@ const GradeShader = {
       c = 0.18 * pow(c / 0.18 + 1e-5, vec3(contrast));
       vec2 d = vUv - 0.5;
       c *= 1.0 - vignette * smoothstep(0.15, 0.75, dot(d, d) * 2.0);
-      gl_FragColor = vec4(c, tex.a);
-    }
-  `,
-};
+    #endif
+    gl_FragColor = vec4(c, 1.0);
+    #if defined( LINEAR_TONE_MAPPING )
+      gl_FragColor.rgb = LinearToneMapping( gl_FragColor.rgb );
+    #elif defined( REINHARD_TONE_MAPPING )
+      gl_FragColor.rgb = ReinhardToneMapping( gl_FragColor.rgb );
+    #elif defined( CINEON_TONE_MAPPING )
+      gl_FragColor.rgb = CineonToneMapping( gl_FragColor.rgb );
+    #elif defined( ACES_FILMIC_TONE_MAPPING )
+      gl_FragColor.rgb = ACESFilmicToneMapping( gl_FragColor.rgb );
+    #elif defined( AGX_TONE_MAPPING )
+      gl_FragColor.rgb = AgXToneMapping( gl_FragColor.rgb );
+    #elif defined( NEUTRAL_TONE_MAPPING )
+      gl_FragColor.rgb = NeutralToneMapping( gl_FragColor.rgb );
+    #endif
+    #ifdef SRGB_TRANSFER
+      gl_FragColor = sRGBTransferOETF( gl_FragColor );
+    #endif
+  }
+`;

@@ -396,6 +396,9 @@ export class Menus {
     segmented(field(p, 'Graphics', 'Lower if the game feels choppy (Low is the fastest)'), [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], s.quality, (v) =>
       settings.set({ quality: v as 'low' | 'medium' | 'high' }),
     );
+    segmented(field(p, 'Frame rate', 'Auto keeps it even if your screen is faster than the game can keep up with'), [['auto', 'Auto'], ['max', 'Max'], ['60', '60'], ['30', '30']], s.frameRate ?? 'auto', (v) =>
+      settings.set({ frameRate: v as 'auto' | 'max' | '60' | '30' }),
+    );
     slider(field(p, 'HUD size', 'Shrinks health, ammo, minimap…'), 0.6, 1, 0.05, s.hudScale ?? 1, (v) => `${Math.round(v * 100)}%`, (v) => settings.set({ hudScale: v }));
     segmented(field(p, 'Screen shake'), [['on', 'On'], ['off', 'Off']], s.screenShake ? 'on' : 'off', (v) =>
       settings.set({ screenShake: v === 'on' }),

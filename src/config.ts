@@ -88,6 +88,8 @@ export const CONFIG = {
     /** HUD size: 1 = full size, down to 0.6. The crosshair always stays the same. */
     hudScale: 1,
     quality: 'high' as 'low' | 'medium' | 'high',
+    /** Frame rate: 'auto' keeps it even on fast screens, 'max' = every screen refresh, or a cap. */
+    frameRate: 'auto' as 'auto' | 'max' | '60' | '30',
   },
 
   /**

@@ -19,6 +19,8 @@ export interface SettingsData {
   hudScale: number;
   /** low = fastest, high = best looking. */
   quality: 'low' | 'medium' | 'high';
+  /** Frame rate: auto (even pacing on fast screens), max, or a cap (see core/FramePacer.ts). */
+  frameRate: 'auto' | 'max' | '60' | '30';
 }
 
 const STORAGE_KEY = 'generic-fps-settings';
