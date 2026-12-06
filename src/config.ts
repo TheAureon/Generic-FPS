@@ -825,6 +825,38 @@ export const PICKUPS = {
 };
 
 /* ===========================================================================
+ *  LOOT CRATES — mystery boxes with a random reward inside
+ * ===========================================================================
+ * A few glowing crates sit at random spots on the map. Walk into one to open
+ * it: you get a random reward, and the rarer the reward, the brighter the
+ * beam. A new crate appears somewhere else a while later. Only you open them
+ * (bots don't). They can be switched off in the match setup.
+ */
+export const LOOT = {
+  /** Crates on the map at once. */
+  count: 3,
+  /** Seconds before an opened crate is replaced by a new one somewhere else. */
+  respawnTime: 40,
+  /** Crates keep at least this far apart and from your spawn (meters). */
+  spacing: 14,
+  /** How close you need to be to open one (meters). */
+  radius: 1.3,
+  /**
+   * The chance of each rarity (they're relative weights: 55 + 28 + 13 + 4 = 100,
+   * so these are percentages). What each one gives:
+   * - common:    one of: health, armor, or ammo (like a normal pickup)
+   * - rare:      full health and full armor
+   * - epic:      all ammo, grenades and throwing knives refilled
+   * - legendary: a free killstreak (airstrike or attack dog), plus everything above
+   */
+  odds: { common: 55, rare: 28, epic: 13, legendary: 4 },
+  /** Beam colors for each rarity. */
+  colors: { common: 0xd8dde3, rare: 0x3d9bff, epic: 0xb455ff, legendary: 0xffb020 },
+  /** Modes without crates (they'd break the rules or a fair time). */
+  offIn: ['course', 'oitc', 'prophunt', 'daily', 'ladder'] as string[],
+};
+
+/* ===========================================================================
  *  REWARDS — score, medals, streaks, XP and levels
  * =========================================================================== */
 export const REWARDS = {

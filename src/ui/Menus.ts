@@ -1,4 +1,4 @@
-import { DIFFICULTIES, MATCH, MODES, PARTY_MODES, REWARDS } from '../config';
+import { DIFFICULTIES, LOOT, MATCH, MODES, PARTY_MODES, REWARDS } from '../config';
 import { audio } from '../audio/AudioEngine';
 import { settings } from '../core/Settings';
 import { MAPS } from '../map/maps';
@@ -353,12 +353,39 @@ export class Menus {
       });
     }
 
+    // Loot crates (on unless switched off; some modes never have them).
+    const extra = div('field-pair', p);
+    const loot = div('pair-item', extra);
+    div('section-title', loot).textContent = 'Loot crates';
+    if (LOOT.offIn.includes(c.mode)) div('menu-note', loot).textContent = 'Not in this mode.';
+    else segmented(div('menu-control', loot), [['on', 'On'], ['off', 'Off']], c.crates === false ? 'off' : 'on', (v) => (c.crates = v === 'on'));
+
     const row = div('menu-buttons row', p);
     button(row, 'Back', () => this.show('main'));
+    button(row, '🎲 Random', () => {
+      this.randomize();
+      this.show('setup');
+      this.root.querySelector('.menu-panel')?.classList.add('rolled');
+    });
     button(row, 'Start match', () => {
       this.saveConfig();
       this.actions.startMatch({ ...c });
     }, 'primary start');
+  }
+
+  /** The Random button: a random mode, map, time of day and weather (difficulty and bots stay yours). */
+  private randomize(): void {
+    const c = this.config;
+    const pick = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)];
+    // Not the Daily Challenge (it picks its own setup).
+    const mode = pick(MODE_LIST.filter((m) => m.id !== 'daily' && m.id !== c.mode));
+    c.mode = mode.id;
+    this.modeGroup = mode.group;
+    c.map = pick(MAPS.filter((m) => m.id !== 'test-room' && m.id !== c.map)).id;
+    c.night = Math.random() < 0.35;
+    // Clear weather a bit more often than the others.
+    c.weather = pick(['clear', 'clear', 'rain', 'snow', 'fog'] as const);
+    audio.play('ui_click');
   }
 
   private buildPause(p: HTMLElement): void {

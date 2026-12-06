@@ -2692,3 +2692,14 @@ body:has(.hud.killcam) .minimap { opacity: 0; }
 .ls-tip { position: absolute; bottom: 8vh; left: 16px; right: 16px; text-align: center; font-size: 14px; opacity: 0.75; }
 .ls-tip b { margin-right: 8px; font-family: var(--font-display); letter-spacing: 0.2em; text-transform: uppercase; color: var(--accent); }
 @media (max-width: 640px) { .ls-title { font-size: 38px; } }
+
+/* Random button: the freshly rolled choices flash gold. */
+.menu-panel.rolled .choice-card.active,
+.menu-panel.rolled .seg.active {
+  animation: rolledFlash 0.7s ease-out;
+}
+@keyframes rolledFlash {
+  0% { box-shadow: 0 0 0 0 rgba(255, 176, 32, 0); transform: scale(1); }
+  30% { box-shadow: 0 0 0 3px rgba(255, 176, 32, 0.9); transform: scale(1.04); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 176, 32, 0); transform: scale(1); }
+}

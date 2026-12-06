@@ -111,6 +111,8 @@ Chrome is recommended. Safari and Firefox also work.
 
 The game opens on the title screen. Click or press any key to reach the main menu, where you can **Play**, read **How to play**, or open **Settings**. Click **Play**, choose your match, and click **Start**. Your choices are remembered for next time.
 
+Can't decide? Click **🎲 Random** at the bottom of the match setup: it picks a random mode, map, time of day and weather (never the Daily Challenge; your difficulty and bot count stay as you set them). Click it again for another roll, then **Start match**.
+
 - **Mode**: one of twenty, in four tabs (below)
 - **Map**:
   - **Foundry**: the main arena: two yards with raised decks around a two-story building
@@ -127,6 +129,7 @@ The game opens on the title screen. Click or press any key to reach the main men
   - **Insane** is meant to be unfair. Bots react almost instantly and their aim barely wavers, even while you're moving. They aim at your head and fire long bursts with hardly a pause. They see almost all the way around them (only right behind them is safe), remember where you were for 30 seconds, and their bullets hit 40% harder than yours. Expect to die a lot; it pays ×5 XP.
 - **Bots**: 1–10. In team modes you're on Blue with half of them (rounded down); Red gets the rest (e.g. 6 bots: you + 3 vs 3).
 - **To win** (depends on the mode): Free for All kills (10/20/30), Team Deathmatch team kills (25/50/75), King of the Hill seconds (30/60/90), Court of the Hill team seconds (60/100/150), Capture the Flag captures (1/3/5), Control points (150/250/400)
+- **Loot crates**: On or Off (see Loot crates below). Not in Training Course, One in the Chamber, Prop Hunt, Arena Ladder or the Daily Challenge.
 
 ### Game modes
 
@@ -365,6 +368,19 @@ Walk over a pickup to grab it. Each one comes back 20–30 seconds after it's ta
 
 Bots use pickups too: hurt bots go for health, and bots have the same ammo as you (a full magazine plus the same spare rounds, refilled by ammo pickups), so they have to fetch ammo when they run low. Bots don't wear armor.
 
+### Loot crates
+
+Three dark steel crates with glowing gold stripes sit at random spots on the map (gold **?** marks on the minimap). Walk into one and it pops open with a random reward. The color of the light beam shows how lucky you got:
+
+| Rarity | Chance | Beam | You get |
+|---|---|---|---|
+| Common | 55% | white | One of: +35 health, +50 armor, or ammo |
+| Rare | 28% | blue | Full health and full armor |
+| Epic | 13% | purple | Every gun's spare ammo full, plus all grenades and throwing knives |
+| Legendary | 4% | gold | A free airstrike or attack dog (press **X**), plus everything above |
+
+About 40 seconds after a crate is opened, a new one appears somewhere else. Only you can open crates; bots ignore them. Turn them off in the match setup (**Loot crates: Off**).
+
 ### Settings
 
 Open **Settings** from the main menu or the pause menu. Changes are saved automatically.
@@ -461,6 +477,7 @@ Each bot runs a state machine (`src/bots/BotBrain.ts`). Press **B** to see each 
 | `MODES`          | Each mode's win targets, hill size and how often it moves, flag return time, zone capture time, the Battle Royale zone stages |
 | `SURVIVAL`       | Wave growth, break between waves, health on wave clear |
 | `PICKUPS`        | How much pickups give and how long they take to come back |
+| `LOOT`           | Loot crates: how many, how long until a new one, the chance of each rarity, beam colors, and the modes without them |
 | `CONFIG.quality` | What Low / Medium / High graphics mean |
 | `CONFIG.render.mapsKept` | How many built maps stay ready in memory (default 3) |
 | `REWARDS` | Points for kills and medals, multikill time window, longshot distance, XP per difficulty, XP per level |
@@ -523,7 +540,7 @@ src/
                   and all their animation settings (animations.ts)
   modes/          The game modes' rules (one file each), plus objectives.ts: where hills,
                   zones and flags go, and how they look
-  pickups/        Health, armor, and ammo pickups
+  pickups/        Health, armor, and ammo pickups, and loot crates
   map/            Map format, map builder (incl. baked lighting), 3D detail (bricks, panels,
                   crates, barriers), and maps/ (the map data)
   render/         Graphics quality, shader tweaks, and the bloom/reflection pipeline

@@ -34,6 +34,8 @@ export interface MatchConfig {
   night?: boolean;
   /** Rain, snow or fog. */
   weather?: import('../core/environment').Weather;
+  /** Loot crates on the map (on unless switched off). */
+  crates?: boolean;
 }
 
 /** What it takes to win this mode (from the menu choice, or the mode's default). */
