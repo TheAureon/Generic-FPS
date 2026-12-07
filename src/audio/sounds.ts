@@ -27,6 +27,8 @@ export type SoundId =
   | 'hit'
   | 'hit_head'
   | 'kill'
+  | 'kill_thump'
+  | 'low_ammo'
   | 'impact'
   | 'hurt'
   | 'armor_hit'
@@ -78,6 +80,8 @@ export interface SynthCtx {
   out: AudioNode;
   t: number;
   noise: AudioBuffer;
+  /** Pitch multiplier for the tones (1 = normal). */
+  pitch?: number;
 }
 
 type Synth = (s: SynthCtx) => void;
@@ -118,8 +122,9 @@ function tone(
   const sub = { ...s, t: s.t + (o.delay ?? 0) };
   const osc = s.ctx.createOscillator();
   osc.type = o.type;
-  osc.frequency.setValueAtTime(o.from, sub.t);
-  osc.frequency.exponentialRampToValueAtTime(o.to, sub.t + o.decay);
+  const k = s.pitch ?? 1;
+  osc.frequency.setValueAtTime(o.from * k, sub.t);
+  osc.frequency.exponentialRampToValueAtTime(o.to * k, sub.t + o.decay);
   osc.connect(env(sub, o.gain, o.attack ?? 0.002, o.decay));
   osc.start(sub.t);
   osc.stop(sub.t + (o.attack ?? 0.002) + o.decay + 0.05);
@@ -302,6 +307,17 @@ export const SYNTHS: Record<SoundId, Synth> = {
   kill: (s) => {
     tone(s, { type: 'triangle', from: 1200, to: 1150, gain: 0.25, decay: 0.08 });
     tone(s, { type: 'triangle', from: 1800, to: 1750, gain: 0.25, decay: 0.15, delay: 0.08 });
+  },
+  kill_thump: (s) => {
+    // The weight under a kill: a deep punch (doesn't follow the combo pitch).
+    const flat = { ...s, pitch: 1 };
+    tone(flat, { type: 'sine', from: 160, to: 42, gain: 0.55, decay: 0.16 });
+    noiseBurst(flat, { type: 'lowpass', freq: 260, gain: 0.35, decay: 0.08 });
+  },
+  low_ammo: (s) => {
+    // A dry metallic tick: the mag is nearly empty.
+    tone(s, { type: 'square', from: 2200, to: 1900, gain: 0.05, decay: 0.03 });
+    noiseBurst(s, { type: 'bandpass', freq: 5200, q: 8, gain: 0.12, decay: 0.02 });
   },
   hurt: (s) => {
     // A dull body thump.

@@ -7,6 +7,7 @@ import type { CollisionWorld } from '../core/CollisionWorld';
 import type { Damageable, HitPart } from '../core/Hitbox';
 import type { Input } from '../core/Input';
 import { events } from '../core/events';
+import { juice } from '../core/juice';
 import { rules } from '../core/MatchRules';
 import type { Effects } from '../effects/Effects';
 import type { PlayerController } from '../player/PlayerController';
@@ -468,9 +469,9 @@ export class WeaponSystem {
       const killed = best.takeDamage({ amount: MELEE.damage, part, attacker: this.d.ownerName, weapon: 'katana', from: o.clone() });
       this.d.onHit?.(point, MELEE.damage, part === 'head', killed);
       effects.bloodPuff(point, dir);
-      hud.showHitmarker(killed ? 'kill' : part === 'head' ? 'head' : 'hit');
+      hud.showHitmarker(killed ? 'kill' : part === 'head' ? 'head' : 'hit', MELEE.damage);
       audio.play('katana_hit');
-      if (killed) audio.play('kill');
+      if (killed) audio.play('kill', { pitch: juice.killPitch() });
       this.d.player.addShake(1.2);
       return;
     }
@@ -604,6 +605,7 @@ export class WeaponSystem {
     }
 
     let marker: 'hit' | 'head' | 'kill' | null = null;
+    let dealt = 0;
     for (const [target, h] of hits) {
       const killed = target.takeDamage({
         amount: h.damage,
@@ -613,12 +615,21 @@ export class WeaponSystem {
         from: this._origin.clone(),
       });
       this.d.onHit?.(h.point, h.damage, h.part === 'head', killed);
+      dealt += h.damage;
       const kind = killed ? 'kill' : h.part === 'head' ? 'head' : 'hit';
       if (!marker || kind === 'kill' || (kind === 'head' && marker === 'hit')) marker = kind;
     }
     if (marker) {
-      hud.showHitmarker(marker);
-      audio.play(marker === 'kill' ? 'kill' : marker === 'head' ? 'hit_head' : 'hit');
+      hud.showHitmarker(marker, dealt);
+      audio.play(marker === 'kill' ? 'kill' : marker === 'head' ? 'hit_head' : 'hit', { pitch: marker === 'kill' ? juice.killPitch() : 1 });
+      // A headshot kill gets the headshot ding on top of the kill sound.
+      if (marker === 'kill' && [...hits.values()].some((h) => h.part === 'head')) audio.play('hit_head', { volume: 0.7 });
+    }
+
+    // Nearly empty: a dry tick that climbs as the magazine runs out.
+    const mag = w.stats.magazineSize;
+    if (mag > 2 && w.ammo > 0 && w.ammo <= Math.ceil(mag * CONFIG.juice.lowAmmoShare)) {
+      audio.play('low_ammo', { volume: 0.8, pitch: 1 + (1 - w.ammo / Math.ceil(mag * CONFIG.juice.lowAmmoShare)) * 0.5 });
     }
 
     // Recoil, visual kick, sound, and let everyone (bots) hear it.

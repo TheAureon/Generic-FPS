@@ -106,6 +106,7 @@ export class PlayerController {
     this.deathCam = 0;
     this.inputEnabled = true;
     this.shake = 0;
+    this.fovPunch = this.fovPunchVel = 0;
   }
 
   addRecoil(pitchDeg: number, yawDeg: number): void {
@@ -150,6 +151,16 @@ export class PlayerController {
   addShake(amount: number): void {
     if (!settings.get().screenShake) return;
     this.shake = Math.min(1, this.shake + amount);
+  }
+
+  /** Kill / hit FOV punch (degrees, negative = zoom in); springs back to 0. */
+  private fovPunch = 0;
+  private fovPunchVel = 0;
+
+  /** Snap the field of view by `deg` (negative zooms in), then spring back. */
+  punchFov(deg: number): void {
+    if (!settings.get().screenShake) return;
+    this.fovPunchVel += deg * 40;
   }
 
   /** Called on each footstep, and on landing (with the landing speed). */
@@ -347,6 +358,9 @@ export class PlayerController {
     // ---- Screen shake fades -------------------------------------------------
     this.shake = Math.max(0, this.shake - dt * 1.8);
     this.shakeTime += dt;
+    // FOV punch: a stiff, slightly bouncy spring back to normal.
+    this.fovPunchVel += (-this.fovPunch * 320 - this.fovPunchVel * 26) * dt;
+    this.fovPunch += this.fovPunchVel * dt;
 
     // ---- Recoil recovery ---------------------------------------------------
     const rec = this.recoilRecovery * dt;
@@ -376,7 +390,7 @@ export class PlayerController {
     this.camera.rotation.set(this.viewPitch * (1 - d) + 0.3 * d + sp - mantleDip, this.yaw + this.recoilYaw + sy, 1.1 * d + sr + this.slideLean * 0.07, 'YXZ');
 
     // Zooming narrows the field of view (done on the tangent so it's a true zoom).
-    const baseFov = settings.get().fov + this.fovBoost * CONFIG.camera.sprintFovBoost;
+    const baseFov = settings.get().fov + this.fovBoost * CONFIG.camera.sprintFovBoost + this.fovPunch;
     const fov = (2 * Math.atan(Math.tan((baseFov * DEG) / 2) / this.zoom)) / DEG;
     if (Math.abs(this.camera.fov - fov) > 0.01) {
       this.camera.fov = fov;

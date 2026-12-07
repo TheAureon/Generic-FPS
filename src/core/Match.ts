@@ -12,6 +12,7 @@ import { Killstreaks } from './Killstreaks';
 import { Knives } from '../weapons/Knives';
 import { vision } from './vision';
 import { KillCam } from './KillCam';
+import { juice } from './juice';
 import { rivals } from './Rivals';
 import { currentQuality } from '../render/quality';
 import { buildMap, defaultSky, type BuiltMap } from '../map/MapBuilder';
@@ -210,6 +211,27 @@ export class Match {
    * Things that follow the camera each frame: the flashlight (L toggles it)
    * and the rain or snow around you.
    */
+  /**
+   * Game feel when one of your hits lands: a little FOV nudge on every hit;
+   * on a kill, a slow-motion hit-stop, a FOV snap, a kick of shake, a burst of
+   * particles and a deep thump, all bigger for headshots and kill combos.
+   * (Runs before the kill sound plays, so that sound can follow the combo's pitch.)
+   */
+  private confirmHit(point: THREE.Vector3, damage: number, head: boolean, killed: boolean): void {
+    const J = CONFIG.juice;
+    if (!killed) {
+      this.controller.punchFov(-Math.min(1, damage * J.hitFovPunchPerDamage) * (head ? 1.5 : 1));
+      return;
+    }
+    const combo = juice.registerKill();
+    const extra = Math.min(3, combo - 1);
+    juice.hitStop(J.hitStopKill + (head ? J.hitStopHeadshot : 0) + extra * J.hitStopPerCombo);
+    this.controller.punchFov(-(J.killFovPunch * (head ? 1.3 : 1) + extra * 0.6));
+    this.controller.addShake(J.killShake + extra * 0.06);
+    this.effects.killBurst(point, head);
+    audio.play('kill_thump', { volume: 0.8 + extra * 0.1 });
+  }
+
   updateView(dt: number, camera: THREE.Camera, canToggle: boolean): void {
     if (canToggle && this.d.input.wasPressed('KeyL')) {
       env.flashlight = !env.flashlight;
@@ -297,8 +319,10 @@ export class Match {
       const amount = damage * (1 - (dist / radius) ** 2) * (weapon === 'rocket' && v.name === attacker ? GRENADES.selfDamage : 1);
       const killed = v.takeDamage({ amount, part: 'body', attacker, weapon, from: at.clone() });
       if (attacker === this.player.name && !v.isProp && v.name !== this.player.name) {
-        this.d.hud.fx.damageNumber(new THREE.Vector3(hb.x, cy, hb.z), amount, false, killed);
-        this.d.hud.showHitmarker(killed ? 'kill' : 'hit');
+        const at2 = new THREE.Vector3(hb.x, cy, hb.z);
+        this.d.hud.fx.damageNumber(at2, amount, false, killed);
+        this.confirmHit(at2, amount, false, killed);
+        this.d.hud.showHitmarker(killed ? 'kill' : 'hit', amount);
       }
     }
   }
@@ -351,8 +375,9 @@ export class Match {
       onHit: (thrower, point, damage, killed) => {
         if (thrower !== this.player.name) return;
         hud.fx.damageNumber(point, damage, false, killed);
-        hud.showHitmarker(killed ? 'kill' : 'hit');
-        audio.play(killed ? 'kill' : 'hit');
+        this.confirmHit(point, damage, false, killed);
+        hud.showHitmarker(killed ? 'kill' : 'hit', damage);
+        audio.play(killed ? 'kill' : 'hit', { pitch: killed ? juice.killPitch() : 1 });
       },
     });
 
@@ -464,8 +489,9 @@ export class Match {
       onHit: (thrower, point, damage, killed) => {
         if (thrower !== this.player.name) return;
         hud.fx.damageNumber(point, damage, false, killed);
-        hud.showHitmarker(killed ? 'kill' : 'hit');
-        audio.play(killed ? 'kill' : 'hit');
+        this.confirmHit(point, damage, false, killed);
+        hud.showHitmarker(killed ? 'kill' : 'hit', damage);
+        audio.play(killed ? 'kill' : 'hit', { pitch: killed ? juice.killPitch() : 1 });
       },
     });
     this.killcam = new KillCam(this.scene, this.mode.teams ? TEAMS.colors[0] : 0x3a7bd5);
@@ -503,7 +529,10 @@ export class Match {
       getTargets: () => this.targets(),
       ownerName: this.player.name,
       viewmodel: d.viewmodel,
-      onHit: (point, damage, head, killed) => hud.fx.damageNumber(point, damage, head, killed),
+      onHit: (point, damage, head, killed) => {
+        hud.fx.damageNumber(point, damage, head, killed);
+        this.confirmHit(point, damage, head, killed);
+      },
       throwGrenade: (from, vel, kind) => this.grenades.throw(from, vel, this.player.name, this.player.team, kind),
       throwKnife: (from, vel) => this.knives.throw(from, vel, this.player.name),
       fireProjectile: (kind, from, vel, stats) =>
