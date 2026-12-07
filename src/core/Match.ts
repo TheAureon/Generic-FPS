@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { freeScene } from '../render/dispose';
-import { BOTS, CONFIG, GRENADES, LOOT, PICKUPS, REWARDS, RIVALS, TACTICAL, TEAMS, WEAPONS, type DamageSource } from '../config';
+import { BOTS, CONFIG, GRENADES, PICKUPS, REWARDS, RIVALS, TACTICAL, TEAMS, WEAPONS, type DamageSource } from '../config';
 import { audio } from '../audio/AudioEngine';
 import { music } from '../audio/Music';
 import { BotDebugView } from '../bots/BotDebugView';
@@ -46,7 +46,6 @@ import { HordeDefense } from '../modes/HordeDefense';
 import { Zombies } from '../modes/Zombies';
 import { ArenaLadder } from '../modes/ArenaLadder';
 import { Pickups, type Collector } from '../pickups/Pickups';
-import { LootCrates, RARITY_NAMES, type Rarity } from '../pickups/LootCrates';
 import { Player } from '../player/Player';
 import { PlayerController } from '../player/PlayerController';
 import type { Hud } from '../ui/Hud';
@@ -231,8 +230,6 @@ export class Match {
   knives!: Knives;
   /** Killstreak rewards (null in modes without them). */
   killstreaks: Killstreaks | null = null;
-  /** Loot crates (null when they're off, or in modes without them). */
-  crates: LootCrates | null = null;
   /** Replays your death from your killer's eyes. */
   killcam!: KillCam;
   private replayTracer!: (from: THREE.Vector3, to: THREE.Vector3) => void;
@@ -490,10 +487,6 @@ export class Match {
       });
     }
 
-    if (config.crates !== false && !LOOT.offIn.includes(config.mode)) {
-      this.crates = new LootCrates(this.scene, () => this.bots.nav, this.map.def.playerSpawns, (rarity) => this.openCrate(rarity));
-    }
-
     this.weapons = new WeaponSystem({
       world: this.map.world,
       player: this.controller,
@@ -568,7 +561,6 @@ export class Match {
       () => env.reset(),
       () => this.knives.dispose(),
       () => this.killstreaks?.dispose(),
-      () => this.crates?.dispose(),
       () => this.killcam.dispose(),
       events.on('kill', (e) => {
         if (e.victim === this.player.name && this.bots.bots.some((b) => b.name === e.killer)) this.killcam.start(e.killer);
@@ -665,52 +657,6 @@ export class Match {
     }
   }
 
-  /** You opened a loot crate: hand out its random reward. */
-  private openCrate(rarity: Rarity): void {
-    const pl = this.player;
-    const hud = this.d.hud;
-    const title = `${RARITY_NAMES[rarity]} crate`;
-    const full = () => {
-      pl.heal(CONFIG.player.maxHealth);
-      pl.addArmor(CONFIG.player.maxArmor);
-    };
-    switch (rarity) {
-      case 'common': {
-        const pick = Math.floor(Math.random() * 3);
-        if (pick === 0) {
-          pl.heal(PICKUPS.health.amount);
-          hud.announce(title, `+${PICKUPS.health.amount} Health`, 2);
-        } else if (pick === 1) {
-          pl.addArmor(PICKUPS.armor.amount);
-          hud.announce(title, `+${PICKUPS.armor.amount} Armor`, 2);
-        } else {
-          this.weapons.addAmmo(PICKUPS.ammo.magazines);
-          hud.announce(title, '+Ammo', 2);
-        }
-        break;
-      }
-      case 'rare':
-        full();
-        hud.announce(title, 'Full health and armor', 2.2);
-        break;
-      case 'epic':
-        this.weapons.refillAll();
-        hud.announce(title, 'All ammo, grenades and knives refilled', 2.4);
-        break;
-      case 'legendary': {
-        full();
-        this.weapons.refillAll();
-        const ks = this.killstreaks;
-        if (ks) {
-          const reward = Math.random() < 0.5 ? 'airstrike' : 'dog';
-          ks.grant(reward);
-          hud.announce(title, `Free ${reward === 'airstrike' ? 'airstrike' : 'attack dog'} (press X) and a full refill`, 3);
-        } else hud.announce(title, 'Full health, armor, ammo and grenades', 3);
-        break;
-      }
-    }
-  }
-
   /** Everything the player's bullets can hit. */
   private targets(): readonly Damageable[] {
     this._targets.length = 0;
@@ -754,7 +700,6 @@ export class Match {
     if (this.player.isAlive()) this.killcam.stop();
     this.killcam.update(dt, this.replayTracer);
     this.killstreaks?.update(dt, this.player.isAlive());
-    this.crates?.update(dt, { position: this.player.position, alive: this.player.isAlive() });
     this.effects.update(dt);
     this.challengeTimer -= dt;
     if (this.challengeTimer <= 0) {
@@ -839,8 +784,6 @@ export class Match {
       const fired = this.time - (this.lastShotAt.get(b.name) ?? -99) < 2;
       if (fired || this.radarVisible.has(b.name) || this.killstreaks?.uavActive) blips.push({ x: b.position.x, y: b.position.y, z: b.position.z, kind: 'enemy' });
     }
-    // Loot crates (gold "?").
-    for (const at of this.crates?.spots() ?? []) blips.push({ x: at.x, y: at.y, z: at.z, kind: 'mark', color: '#ffb020', label: '?' });
     // Hills, zones, flags.
     if (this.squadOrder === 'hold' && this.mode.teams) blips.push({ x: this.holdPos.x, y: this.holdPos.y, z: this.holdPos.z, kind: 'mark', color: TEAMS.css[this.player.team ?? 0], label: 'H' });
     for (const mk of this.mode.markers?.() ?? []) blips.push({ x: mk.x, y: mk.y, z: mk.z, kind: 'mark', color: mk.color, label: mk.label, radius: mk.radius });

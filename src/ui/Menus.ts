@@ -1,4 +1,4 @@
-import { DIFFICULTIES, LOOT, MATCH, MODES, PARTY_MODES, REWARDS } from '../config';
+import { DIFFICULTIES, MATCH, MODES, PARTY_MODES, REWARDS } from '../config';
 import { audio } from '../audio/AudioEngine';
 import { settings } from '../core/Settings';
 import { MAPS } from '../map/maps';
@@ -220,7 +220,8 @@ export class Menus {
       b.innerHTML = `<span class="nav-label">${label}</span><span class="nav-hint">${hint}</span>`;
     };
     item('Play', 'Free for all, team modes, objectives, Battle Royale', () => this.show('setup'), true);
-    item('Career', 'Unlocks, weapon mastery, prestige', () => this.show('career'));
+    const crates = progress.get().crates;
+    item('Career', crates > 0 ? `${crates} crate${crates > 1 ? 's' : ''} to open · unlocks, mastery, prestige` : 'Unlocks, weapon mastery, prestige', () => this.show('career'));
     item('How to play', 'Controls and tips', () => this.show('controls'));
     item('Settings', 'Mouse, field of view, sound, graphics', () => this.openSettings('main'));
     // Career and today's challenges, on the right.
@@ -352,13 +353,6 @@ export class Menus {
         else c.limits = { ...c.limits, [c.mode]: Number(v) };
       });
     }
-
-    // Loot crates (on unless switched off; some modes never have them).
-    const extra = div('field-pair', p);
-    const loot = div('pair-item', extra);
-    div('section-title', loot).textContent = 'Loot crates';
-    if (LOOT.offIn.includes(c.mode)) div('menu-note', loot).textContent = 'Not in this mode.';
-    else segmented(div('menu-control', loot), [['on', 'On'], ['off', 'Off']], c.crates === false ? 'off' : 'on', (v) => (c.crates = v === 'on'));
 
     const row = div('menu-buttons row', p);
     button(row, 'Back', () => this.show('main'));

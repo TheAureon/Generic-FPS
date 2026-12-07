@@ -12,12 +12,14 @@ import { dailyCard, playerCard } from './Career';
 import { medalHtml } from './RewardsHud';
 import { MEDALS, type MedalTier } from '../core/Rewards';
 import { MAPS } from '../map/maps';
+import { cratesTab } from './CratesTab';
 
 /**
  * The Career screen: your unlocks and how to get more. Tabs:
  * - Armory: each gun's mastery (kills with it) and its camos
  * - Look: gloves, crosshair style and color, menu backdrop
  * - Profile: your player card, calling cards, titles, and prestige
+ * - Crates: open the loot crates you've earned (CratesTab.ts)
  * (more tabs are added by the medal / records screens)
  */
 
@@ -28,7 +30,7 @@ export const EXTRA_TABS: [string, string, (p: HTMLElement, rebuild: () => void) 
 
 export function buildCareer(p: HTMLElement, tab: CareerTab, go: (tab: CareerTab) => void): void {
   const tabs = div('career-tabs', p);
-  const all: [string, string][] = [['armory', 'Armory'], ['look', 'Look'], ['profile', 'Profile'], ['medals', 'Medals'], ['achievements', 'Achievements'], ['records', 'Records'], ['rivals', 'Rivals'], ['challenges', 'Challenges'], ...EXTRA_TABS.map(([id, label]) => [id, label] as [string, string])];
+  const all: [string, string][] = [['armory', 'Armory'], ['look', 'Look'], ['profile', 'Profile'], ['crates', crateLabel()], ['medals', 'Medals'], ['achievements', 'Achievements'], ['records', 'Records'], ['rivals', 'Rivals'], ['challenges', 'Challenges'], ...EXTRA_TABS.map(([id, label]) => [id, label] as [string, string])];
   for (const [id, label] of all) {
     const b = document.createElement('button');
     b.className = `career-tab${id === tab ? ' active' : ''}`;
@@ -44,12 +46,19 @@ export function buildCareer(p: HTMLElement, tab: CareerTab, go: (tab: CareerTab)
   if (tab === 'armory') armory(body, rebuild);
   else if (tab === 'look') look(body, rebuild);
   else if (tab === 'profile') profile(body, rebuild);
+  else if (tab === 'crates') cratesTab(body);
   else if (tab === 'medals') medals(body);
   else if (tab === 'achievements') achievements(body);
   else if (tab === 'records') records(body);
   else if (tab === 'rivals') rivalsTab(body);
   else if (tab === 'challenges') challenges(body);
   else EXTRA_TABS.find(([id]) => id === tab)?.[2](body, rebuild);
+}
+
+/** The Crates tab's label, with how many are waiting. */
+function crateLabel(): string {
+  const n = progress.get().crates;
+  return n > 0 ? `Crates (${n})` : 'Crates';
 }
 
 function state(): UnlockState {

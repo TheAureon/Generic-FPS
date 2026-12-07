@@ -17,7 +17,14 @@ export type Unlock =
   | { mastery: number } // (per gun, for camos)
   | { achievement: string; hint: string }
   | { prestige: number }
+  | { crate: Rarity; id: string } // won from a Career crate (`id` like "card:circuit")
   | { default: true };
+
+/** How rare a crate item is. */
+export type Rarity = 'common' | 'rare' | 'epic' | 'legendary';
+export const RARITIES: Rarity[] = ['common', 'rare', 'epic', 'legendary'];
+export const RARITY_NAMES: Record<Rarity, string> = { common: 'Common', rare: 'Rare', epic: 'Epic', legendary: 'Legendary' };
+const crate = (rarity: Rarity, id: string): Unlock => ({ crate: rarity, id });
 
 /** What unlocks are checked against. */
 export interface UnlockState {
@@ -25,6 +32,8 @@ export interface UnlockState {
   prestige: number;
   achievements: Record<string, number>;
   weaponKills: Record<string, number>;
+  /** Items won from crates (id → when). */
+  crateItems?: Record<string, number>;
 }
 
 export interface Camo {
@@ -67,6 +76,15 @@ export const CAMOS: Camo[] = [
   { id: 'royal', name: 'Royal', unlock: { level: 50 }, color: '#3a1a5c', metalness: 0.6, roughness: 0.3, pattern: 'royal', colors: ['#e0b04a', '#5a2a8c'] },
   // Special.
   { id: 'prestige', name: 'Prestige', unlock: { prestige: 1 }, color: '#1a1030', metalness: 0.5, roughness: 0.3, pattern: 'neon', colors: ['#e0b04a', '#a060ff'], emissive: '#ffffff' },
+  // Crate camos (every gun).
+  { id: 'slate', name: 'Slate', unlock: crate('common', 'camo:all:slate'), color: '#4a5562', metalness: 0.15, roughness: 0.7, pattern: 'blobs', colors: ['#2e3640', '#6a7684', '#3c4652'] },
+  { id: 'rust', name: 'Rust', unlock: crate('common', 'camo:all:rust'), color: '#7a4a2a', metalness: 0.3, roughness: 0.75, pattern: 'blobs', colors: ['#5a2e18', '#a0602e', '#3a2012', '#8a5a3a'] },
+  { id: 'jungle', name: 'Jungle', unlock: crate('rare', 'camo:all:jungle'), color: '#3a6a2a', metalness: 0.1, roughness: 0.7, pattern: 'tiger', colors: ['#0e1a0a'] },
+  { id: 'glacier', name: 'Glacier', unlock: crate('rare', 'camo:all:glacier'), color: '#7ab0d8', metalness: 0.2, roughness: 0.5, pattern: 'digital', colors: ['#e8f4ff', '#3a6a9a', '#a8d0f0', '#1a3a5a'] },
+  { id: 'magma', name: 'Magma', unlock: crate('epic', 'camo:all:magma'), color: '#1a0a06', metalness: 0.3, roughness: 0.45, pattern: 'neon', colors: ['#ff5a1a', '#ffc040'], emissive: '#ffffff' },
+  { id: 'toxic', name: 'Toxic', unlock: crate('epic', 'camo:all:toxic'), color: '#101a0c', metalness: 0.3, roughness: 0.45, pattern: 'neon', colors: ['#7aff3a', '#20e8a0'], emissive: '#ffffff' },
+  { id: 'galaxy', name: 'Galaxy', unlock: crate('legendary', 'camo:all:galaxy'), color: '#0c0820', metalness: 0.6, roughness: 0.15, pattern: 'facets', colors: ['#5a2ac0', '#1a60e0', '#e040c0'], emissive: '#4a3a9a' },
+  { id: 'dragon', name: 'Dragon', unlock: crate('legendary', 'camo:all:dragon'), color: '#5a0a0a', metalness: 0.7, roughness: 0.25, pattern: 'royal', colors: ['#ffc040', '#a01a1a'] },
   { id: 'diamond', name: 'Diamond', unlock: { achievement: 'goldAll', hint: 'Gold on every gun' }, color: '#bfe8ff', metalness: 0.9, roughness: 0.08, pattern: 'facets', colors: ['#ffffff', '#7cc8f0'], emissive: '#3a6a8a' },
 ];
 
@@ -88,6 +106,13 @@ export const GLOVES: Item[] = [
   { id: 'gold', name: 'Gilded', unlock: { level: 38 }, value: '#b8902e' },
   { id: 'champion', name: 'Champion Blue', unlock: { achievement: 'win50', hint: 'Win 50 matches' }, value: '#1e4fa8' },
   { id: 'prestige', name: 'Prestige Violet', unlock: { prestige: 2 }, value: '#5a2a9c' },
+  // From crates.
+  { id: 'navy', name: 'Navy', unlock: crate('common', 'gloves:navy'), value: '#1e2a44' },
+  { id: 'brown', name: 'Saddle Brown', unlock: crate('common', 'gloves:brown'), value: '#5a3a22' },
+  { id: 'crimsonc', name: 'Crimson', unlock: crate('rare', 'gloves:crimsonc'), value: '#a01a2a' },
+  { id: 'teal', name: 'Teal', unlock: crate('rare', 'gloves:teal'), value: '#1a7a7a' },
+  { id: 'neon', name: 'Neon Lime', unlock: crate('epic', 'gloves:neon'), value: '#7aff3a' },
+  { id: 'chrome', name: 'Chrome', unlock: crate('legendary', 'gloves:chrome'), value: '#c8d0d8' },
 ];
 
 export const CROSSHAIR_STYLES: Item[] = [
@@ -105,6 +130,11 @@ export const CROSSHAIR_COLORS: Item[] = [
   { id: 'yellow', name: 'Yellow', unlock: { level: 14 }, value: '#ffe04a' },
   { id: 'magenta', name: 'Magenta', unlock: { level: 22 }, value: '#ff4ad8' },
   { id: 'red', name: 'Red', unlock: { level: 35 }, value: '#ff4a3c' },
+  // From crates.
+  { id: 'orange', name: 'Orange', unlock: crate('common', 'color:orange'), value: '#ff9a2a' },
+  { id: 'pink', name: 'Pink', unlock: crate('rare', 'color:pink'), value: '#ff8ac8' },
+  { id: 'violet', name: 'Violet', unlock: crate('epic', 'color:violet'), value: '#a060ff' },
+  { id: 'gold', name: 'Gold', unlock: crate('legendary', 'color:gold'), value: '#ffc23a' },
 ];
 
 export const CARDS: Item[] = [
@@ -119,6 +149,16 @@ export const CARDS: Item[] = [
   { id: 'allstar', name: 'All-Star', unlock: { achievement: 'stars18', hint: 'Every map star' }, value: 'radial-gradient(circle at 20% 30%, rgba(255,220,120,0.9) 0 2px, transparent 3px), radial-gradient(circle at 70% 60%, rgba(255,220,120,0.8) 0 2px, transparent 3px), radial-gradient(circle at 45% 80%, rgba(255,220,120,0.7) 0 1.5px, transparent 2.5px), linear-gradient(160deg, #1a1440, #3a2a10)' },
   { id: 'legend', name: 'One-Man Army', unlock: { achievement: 'kills5000', hint: '5,000 kills' }, value: 'linear-gradient(135deg, #2a0a0a 0%, #8a1a1a 50%, #e0b04a 100%)' },
   { id: 'prestige', name: 'Prestige', unlock: { prestige: 1 }, value: 'linear-gradient(135deg, #2a1050 0%, #6a30c0 50%, #e0b04a 100%)' },
+  // From crates.
+  { id: 'concrete', name: 'Concrete', unlock: crate('common', 'card:concrete'), value: 'linear-gradient(160deg, #5a5e64, #2a2d32)' },
+  { id: 'ocean', name: 'Ocean', unlock: crate('common', 'card:ocean'), value: 'linear-gradient(170deg, #0a2a4a 0%, #1a6a9a 60%, #6ad0e0 100%)' },
+  { id: 'forestc', name: 'Woodland', unlock: crate('common', 'card:forestc'), value: 'linear-gradient(170deg, #0e1a10 0%, #2a4a22 60%, #6a8a3a 100%)' },
+  { id: 'circuit', name: 'Circuit', unlock: crate('rare', 'card:circuit'), value: 'repeating-linear-gradient(90deg, rgba(60,255,160,0.25) 0 2px, transparent 2px 26px), repeating-linear-gradient(0deg, rgba(60,255,160,0.18) 0 2px, transparent 2px 34px), linear-gradient(160deg, #04140e, #0a2a1e)' },
+  { id: 'camo', name: 'Tiger Stripe', unlock: crate('rare', 'card:camo'), value: 'repeating-linear-gradient(115deg, #1a1208 0 14px, #c07a2a 14px 40px)' },
+  { id: 'vapor', name: 'Vaporwave', unlock: crate('epic', 'card:vapor'), value: 'linear-gradient(180deg, #1a0a3a 0%, #6a1a8a 45%, #ff5ab0 75%, #ffd06a 100%)' },
+  { id: 'toxicc', name: 'Toxic', unlock: crate('epic', 'card:toxicc'), value: 'radial-gradient(90% 120% at 50% 110%, #9aff3a 0%, #2a8a1a 40%, #061a06 80%)' },
+  { id: 'supernova', name: 'Supernova', unlock: crate('legendary', 'card:supernova'), value: 'radial-gradient(circle at 50% 50%, #ffffff 0%, #ffd06a 8%, #ff5a3a 22%, #6a1a8a 45%, #0a0620 75%)' },
+  { id: 'goldrush', name: 'Gold Rush', unlock: crate('legendary', 'card:goldrush'), value: 'repeating-linear-gradient(135deg, rgba(255,255,255,0.18) 0 2px, transparent 2px 14px), linear-gradient(135deg, #6a4a10 0%, #ffd06a 50%, #8a5a10 100%)' },
   { id: 'collector', name: 'Collector', unlock: { achievement: 'allMedals', hint: 'Every medal' }, value: 'conic-gradient(from 30deg at 50% 50%, #e08a4a, #c4ccd4, #e0b04a, #a060ff, #e08a4a)' },
 ];
 
@@ -157,6 +197,7 @@ export function isUnlocked(u: Unlock, s: UnlockState, gun?: string): boolean {
   if ('level' in u) return s.bestLevel >= u.level;
   if ('prestige' in u) return s.prestige >= u.prestige;
   if ('achievement' in u) return !!s.achievements[u.achievement];
+  if ('crate' in u) return !!s.crateItems?.[u.id];
   return gun ? masteryLevel(s.weaponKills[gun] ?? 0) >= u.mastery : false;
 }
 
@@ -166,15 +207,16 @@ export function unlockHint(u: Unlock): string {
   if ('level' in u) return `Reach level ${u.level}`;
   if ('prestige' in u) return `Prestige ${u.prestige}`;
   if ('achievement' in u) return u.hint;
+  if ('crate' in u) return `${RARITY_NAMES[u.crate]} crate`;
   return `Mastery ${u.mastery}`;
 }
 
 /** Everything unlocked, as ids like "camo:smg:desert", "gloves:tan", "card:sunset". */
 export function unlockedIds(s: UnlockState): Set<string> {
   const out = new Set<string>();
-  for (const c of CAMOS) for (const g of MASTERY_GUNS) if (!('default' in c.unlock) && isUnlocked(c.unlock, s, g)) out.add(`camo:${g}:${c.id}`);
+  for (const c of CAMOS) for (const g of MASTERY_GUNS) if (!('default' in c.unlock) && !('crate' in c.unlock) && isUnlocked(c.unlock, s, g)) out.add(`camo:${g}:${c.id}`);
   const lists: [string, Item[]][] = [['gloves', GLOVES], ['crosshair', CROSSHAIR_STYLES], ['color', CROSSHAIR_COLORS], ['card', CARDS], ['backdrop', BACKDROPS]];
-  for (const [kind, list] of lists) for (const it of list) if (!('default' in it.unlock) && isUnlocked(it.unlock, s)) out.add(`${kind}:${it.id}`);
+  for (const [kind, list] of lists) for (const it of list) if (!('default' in it.unlock) && !('crate' in it.unlock) && isUnlocked(it.unlock, s)) out.add(`${kind}:${it.id}`);
   return out;
 }
 
@@ -183,7 +225,8 @@ export function unlockName(id: string): { kind: string; name: string } {
   const [kind, a, b] = id.split(':');
   const find = (list: { id: string; name: string }[], x: string) => list.find((i) => i.id === x)?.name ?? x;
   switch (kind) {
-    case 'camo': return { kind: `${WEAPONS[a as WeaponId]?.name ?? a} camo`, name: find(CAMOS, b) };
+    case 'camo': if (a === 'all') return { kind: 'Camo (every gun)', name: find(CAMOS, b) };
+      return { kind: `${WEAPONS[a as WeaponId]?.name ?? a} camo`, name: find(CAMOS, b) };
     case 'gloves': return { kind: 'Gloves', name: find(GLOVES, a) };
     case 'crosshair': return { kind: 'Crosshair style', name: find(CROSSHAIR_STYLES, a) };
     case 'color': return { kind: 'Crosshair color', name: find(CROSSHAIR_COLORS, a) };
@@ -241,3 +284,26 @@ class LoadoutStore {
 }
 
 export const loadout = new LoadoutStore();
+
+// ---- Crate items ------------------------------------------------------------------------
+
+export interface CrateItem {
+  /** Like "card:circuit" or "camo:all:galaxy". */
+  id: string;
+  rarity: Rarity;
+  kind: string;
+  name: string;
+}
+
+/** Everything that can come out of a crate. */
+export function crateItems(): CrateItem[] {
+  const out: CrateItem[] = [];
+  const lists: { unlock: Unlock }[][] = [CAMOS, GLOVES, CROSSHAIR_COLORS, CARDS];
+  for (const list of lists) {
+    for (const it of list) {
+      const u = it.unlock;
+      if ('crate' in u) out.push({ id: u.id, rarity: u.crate, ...unlockName(u.id) });
+    }
+  }
+  return out;
+}

@@ -482,15 +482,6 @@ export class WeaponSystem {
     }
   }
 
-  /** Loot crate: every gun's spare ammo full, and all grenades and throwing knives back. */
-  refillAll(): void {
-    for (const w of this.weapons) w.addReserve(w.stats.maxReserve);
-    this.grenades = GRENADES.max;
-    this.knives = TACTICAL.knife.perLife;
-    this.flashes = TACTICAL.flash.perLife;
-    this.smokes = TACTICAL.smoke.perLife;
-  }
-
   /** Picked up one of your knives again. */
   addKnives(n: number): void {
     this.knives = Math.min(TACTICAL.knife.perLife, this.knives + n);
