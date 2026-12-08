@@ -92,6 +92,8 @@ export class Hud {
   private deathCount: HTMLDivElement;
   private hurtFlash = 0;
   private lastAmmo = '';
+  private ammoFxWeapon = '';
+  private ammoFxCount = 0;
   private lastVitals = '';
   private lastGap = '';
   private lastStatus = '';
@@ -516,6 +518,15 @@ export class Hud {
     if (a.weapon !== this.pipWeapon) this.buildPips(a.weapon, a.magazine);
     const key = `${a.weapon}|${a.ammo}|${a.reserve}`;
     if (key !== this.lastAmmo) {
+      // The counter kicks on every shot and flashes when a reload fills it.
+      const fx = a.weapon !== this.ammoFxWeapon ? '' : a.ammo < this.ammoFxCount ? 'kick' : a.ammo > this.ammoFxCount + 1 ? 'refill' : '';
+      this.ammoFxWeapon = a.weapon;
+      this.ammoFxCount = a.ammo;
+      if (fx) {
+        this.ammoNumber.classList.remove('kick', 'refill');
+        void this.ammoNumber.offsetWidth; // restart the animation
+        this.ammoNumber.classList.add(fx);
+      }
       this.lastAmmo = key;
       this.ammoName.textContent = WEAPONS[a.weapon].name;
       this.ammoNumber.textContent = String(a.ammo);
@@ -569,7 +580,10 @@ export class Hud {
     }
   }
 
-  showHitmarker(kind: HitmarkerKind): void {
+  /** @param damage how hard the hit was: bigger hits pop a bigger marker */
+  showHitmarker(kind: HitmarkerKind, damage = 30): void {
+    const scale = kind === 'kill' ? 1.35 : 0.85 + Math.min(0.5, damage / 120);
+    this.hitmarker.style.setProperty('--hm-scale', scale.toFixed(2));
     this.hitmarker.className = 'hitmarker';
     void this.hitmarker.offsetWidth; // restart the pop animation
     this.hitmarker.className = `hitmarker show ${kind}`;
