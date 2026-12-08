@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BOT_DIFFICULTY, BOTS, TEAMS, type Difficulty, type WeaponId } from '../config';
+import { BOT_DIFFICULTY, BOTS, CONFIG, TEAMS, type Difficulty, type WeaponId } from '../config';
 import { audio } from '../audio/AudioEngine';
 import type { SoundId } from '../audio/sounds';
 import { createCharacterModel, type CharacterModel } from '../assets/characterModel';
@@ -305,7 +305,7 @@ export class Bot implements Damageable, Trackable {
       this.moveDir = null;
       this.state = 'dead';
       audio.play('bot_death', { position: this.position });
-      this.startDeath(info.from, info.part === 'head');
+      this.startDeath(info.from, info.part === 'head', info.amount);
       events.emit('kill', { killer: info.attacker, victim: this.name, weapon: info.weapon, headshot: info.part === 'head' });
     }
     return killed;
@@ -374,8 +374,8 @@ export class Bot implements Damageable, Trackable {
   /** Movement, at the fixed physics rate. */
   physicsStep(dt: number): void {
     if (!this.isAlive()) {
-      // Dead bodies still fall to the floor.
-      this.body.accelerate(0, 0, BOTS.acceleration, dt);
+      // Dead bodies still fall to the floor (sliding a little from the knockback).
+      this.body.accelerate(0, 0, BOTS.acceleration * 0.35, dt);
       this.body.step(dt);
       return;
     }
@@ -463,8 +463,16 @@ export class Bot implements Damageable, Trackable {
     this.anim.reset();
   }
 
-  private startDeath(from: THREE.Vector3, headshot: boolean): void {
+  private startDeath(from: THREE.Vector3, headshot: boolean, damage = 0): void {
     this.deathTime = 0;
+    // Knocked back along the shot: harder hits throw the body further.
+    const kx = this.position.x - from.x, kz = this.position.z - from.z;
+    const kl = Math.hypot(kx, kz);
+    if (kl > 0.01) {
+      const J = CONFIG.juice;
+      const speed = Math.min(J.deathKnockMax, 1.5 + damage * J.deathKnockPerDamage);
+      this.body.velocity.set((kx / kl) * speed, headshot ? 2 : 1.2, (kz / kl) * speed);
+    }
     this.anim.startDeath(headshot);
     // Face the shooter, so the body falls backward, away from the shot.
     this.aim.yaw = Math.atan2(-(from.x - this.position.x), -(from.z - this.position.z));

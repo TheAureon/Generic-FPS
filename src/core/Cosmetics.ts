@@ -58,6 +58,19 @@ export function masteryLevel(kills: number): number {
   return MASTERY_KILLS.filter((k) => kills >= k).length;
 }
 
+/** What reaching a mastery level gives you: its camo's name, or just "Mastery N". */
+export function masteryReward(level: number): string {
+  const camo = CAMOS.find((c) => 'mastery' in c.unlock && c.unlock.mastery === level);
+  return camo ? `${camo.name} camo` : `Mastery ${level}`;
+}
+
+/** Progress toward a gun's next mastery level (null once mastered). */
+export function masteryProgress(kills: number): { level: number; from: number; to: number; reward: string } | null {
+  const level = masteryLevel(kills);
+  if (level >= MASTERY_KILLS.length) return null;
+  return { level: level + 1, from: level === 0 ? 0 : MASTERY_KILLS[level - 1], to: MASTERY_KILLS[level], reward: masteryReward(level + 1) };
+}
+
 export const CAMOS: Camo[] = [
   { id: 'factory', name: 'Factory', unlock: { default: true }, color: '#4a5058', metalness: 0.55, roughness: 0.38 },
   // Mastery camos (each gun earns its own).

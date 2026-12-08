@@ -13,6 +13,7 @@ import { Knives } from '../weapons/Knives';
 import { vision } from './vision';
 import { KillCam } from './KillCam';
 import { juice } from './juice';
+import { MASTERY_GUNS, masteryLevel, masteryProgress, masteryReward } from './Cosmetics';
 import { rivals } from './Rivals';
 import { currentQuality } from '../render/quality';
 import { buildMap, defaultSky, type BuiltMap } from '../map/MapBuilder';
@@ -229,6 +230,28 @@ export class Match {
     this.controller.addShake(J.killShake + extra * 0.06);
     this.effects.killBurst(point, head);
     audio.play('kill_thump', { volume: 0.8 + extra * 0.1 });
+    if (combo >= 2) audio.play('combo_sting', { volume: 0.55, pitch: juice.killPitch() });
+  }
+
+  /** Your kills with each gun this match (for the mastery progress card). */
+  private gunKills = new Map<string, number>();
+
+  /** After each of your kills with a gun that has camos: how close its next one is. */
+  private showMastery(weapon: string): void {
+    if (!(MASTERY_GUNS as string[]).includes(weapon)) return;
+    if (REWARDS.xpMultiplier[this.config.difficulty] === 0) return; // practice: nothing counts
+    const n = (this.gunKills.get(weapon) ?? 0) + 1;
+    this.gunKills.set(weapon, n);
+    const kills = (this.careerAtStart.weaponKills[weapon] ?? 0) + n;
+    const name = WEAPONS[weapon as keyof typeof WEAPONS].name;
+    const leveled = masteryLevel(kills) > masteryLevel(kills - 1);
+    if (leveled) {
+      this.d.hud.fx.mastery(name, kills, 0, 1, '', `${masteryReward(masteryLevel(kills))}`);
+      audio.play('mastery_up');
+      return;
+    }
+    const next = masteryProgress(kills);
+    if (next) this.d.hud.fx.mastery(name, kills, next.from, next.to, next.reward, null);
   }
 
   updateView(dt: number, camera: THREE.Camera, canToggle: boolean): void {
@@ -568,6 +591,7 @@ export class Match {
         if (e.killer !== e.victim) this.kills.set(e.killer, (this.kills.get(e.killer) ?? 0) + 1);
         this.deaths.set(e.victim, (this.deaths.get(e.victim) ?? 0) + 1);
         hud.addKill(e.killer, e.victim, e.weapon, e.headshot, this.teamColor(e.killer), this.teamColor(e.victim));
+        if (e.killer === this.player.name && e.victim !== this.player.name) this.showMastery(e.weapon);
         if (e.victim === this.player.name) audio.play('death');
       }),
       events.on('kill', () => this.updateChallenges()),

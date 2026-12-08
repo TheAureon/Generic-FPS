@@ -28,6 +28,8 @@ export type SoundId =
   | 'hit_head'
   | 'kill'
   | 'kill_thump'
+  | 'combo_sting'
+  | 'mastery_up'
   | 'low_ammo'
   | 'impact'
   | 'hurt'
@@ -313,6 +315,19 @@ export const SYNTHS: Record<SoundId, Synth> = {
     const flat = { ...s, pitch: 1 };
     tone(flat, { type: 'sine', from: 160, to: 42, gain: 0.55, decay: 0.16 });
     noiseBurst(flat, { type: 'lowpass', freq: 260, gain: 0.35, decay: 0.08 });
+  },
+  combo_sting: (s) => {
+    // A bright rising arpeggio on multikills (the engine raises its pitch with the combo).
+    tone(s, { type: 'square', from: 660, to: 660, gain: 0.07, decay: 0.07 });
+    tone(s, { type: 'square', from: 880, to: 880, gain: 0.07, decay: 0.07, delay: 0.06 });
+    tone(s, { type: 'triangle', from: 1320, to: 1320, gain: 0.12, decay: 0.22, delay: 0.12 });
+  },
+  mastery_up: (s) => {
+    // A weapon leveled up: a quick major chord with a sparkle.
+    tone(s, { type: 'triangle', from: 523, to: 523, gain: 0.18, decay: 0.4 });
+    tone(s, { type: 'triangle', from: 659, to: 659, gain: 0.16, decay: 0.4, delay: 0.05 });
+    tone(s, { type: 'triangle', from: 784, to: 784, gain: 0.16, decay: 0.5, delay: 0.1 });
+    tone(s, { type: 'sine', from: 2093, to: 2093, gain: 0.08, decay: 0.6, delay: 0.16 });
   },
   low_ammo: (s) => {
     // A dry metallic tick: the mag is nearly empty.

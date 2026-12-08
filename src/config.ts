@@ -97,6 +97,12 @@ export const CONFIG = {
     hitFovPunchPerDamage: 0.012,
     /** Magazine share (0..1) below which each shot plays a rising low-ammo tick. */
     lowAmmoShare: 0.25,
+    /** Winning kill: the world runs at this speed for `finaleSeconds` before the end screen. */
+    finaleScale: 0.25,
+    finaleSeconds: 1.4,
+    /** Bodies fly back from the shot: speed (m/s) per point of damage, and the most. */
+    deathKnockPerDamage: 0.06,
+    deathKnockMax: 6,
   },
 
   /** Defaults for the player-adjustable settings (saved in the browser). */
