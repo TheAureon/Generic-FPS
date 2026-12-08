@@ -853,35 +853,23 @@ export const PICKUPS = {
 };
 
 /* ===========================================================================
- *  LOOT CRATES — mystery boxes with a random reward inside
+ *  CRATES — Career loot crates
  * ===========================================================================
- * A few glowing crates sit at random spots on the map. Walk into one to open
- * it: you get a random reward, and the rarer the reward, the brighter the
- * beam. A new crate appears somewhere else a while later. Only you open them
- * (bots don't). They can be switched off in the match setup.
+ * You earn crates by leveling up and by finishing daily and weekly
+ * challenges, and open them in Career → Crates. Each one gives a random
+ * crate-only cosmetic (camos, calling cards, gloves, crosshair colors).
+ * They only change looks, never how the game plays.
  */
-export const LOOT = {
-  /** Crates on the map at once. */
-  count: 3,
-  /** Seconds before an opened crate is replaced by a new one somewhere else. */
-  respawnTime: 40,
-  /** Crates keep at least this far apart and from your spawn (meters). */
-  spacing: 14,
-  /** How close you need to be to open one (meters). */
-  radius: 1.3,
-  /**
-   * The chance of each rarity (they're relative weights: 55 + 28 + 13 + 4 = 100,
-   * so these are percentages). What each one gives:
-   * - common:    one of: health, armor, or ammo (like a normal pickup)
-   * - rare:      full health and full armor
-   * - epic:      all ammo, grenades and throwing knives refilled
-   * - legendary: a free killstreak (airstrike or attack dog), plus everything above
-   */
-  odds: { common: 55, rare: 28, epic: 13, legendary: 4 },
-  /** Beam colors for each rarity. */
-  colors: { common: 0xd8dde3, rare: 0x3d9bff, epic: 0xb455ff, legendary: 0xffb020 },
-  /** Modes without crates (they'd break the rules or a fair time). */
-  offIn: ['course', 'oitc', 'prophunt', 'daily', 'ladder'] as string[],
+export const CRATES = {
+  /** Crates for each level you gain, and for each daily or weekly challenge you finish. */
+  perLevel: 1,
+  perChallenge: 1,
+  /** Crates a career starts with (also given once to careers from before crates). */
+  starting: 2,
+  /** The chance of each rarity (relative weights; these add up to 100, so they're percentages). */
+  odds: { common: 60, rare: 27, epic: 10, legendary: 3 },
+  /** XP you get instead when you already own everything of the rarity you rolled. */
+  duplicateXp: { common: 250, rare: 500, epic: 1000, legendary: 2500 },
 };
 
 /* ===========================================================================

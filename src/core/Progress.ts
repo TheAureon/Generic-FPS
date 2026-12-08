@@ -1,4 +1,5 @@
-import { REWARDS, type Difficulty } from '../config';
+import { CRATES, REWARDS, type Difficulty } from '../config';
+import { crateItems, RARITIES, type CrateItem, type Rarity } from './Cosmetics';
 import { ACHIEVEMENTS, ACHIEVEMENT_XP, type AchievementDef } from './Achievements';
 
 /**
@@ -37,6 +38,18 @@ export interface Career {
   /** Highest level ever reached (unlocks use it, so prestiging keeps them), and times prestiged. */
   bestLevel: number;
   prestige: number;
+  /** Career crates waiting to be opened, and all ever earned. */
+  crates: number;
+  cratesEarned: number;
+  /** Items won from crates (id → when). */
+  crateItems: Record<string, number>;
+}
+
+/** What came out of a crate: an item, or XP if you already had everything of that rarity. */
+export interface CrateResult {
+  rarity: Rarity;
+  item: CrateItem | null;
+  xp: number;
 }
 
 export interface Bests {
@@ -80,6 +93,8 @@ export interface RecordResult {
   /** Achievements earned in this match, and their XP. */
   achievements: AchievementDef[];
   achievementXp: number;
+  /** Career crates earned by leveling up in this match. */
+  crates: number;
   /** Map stars before and after (0..3). */
   stars: [number, number];
   /** Survival: previous best on this map, if this match beat it. */
@@ -100,6 +115,7 @@ function empty(): Career {
     weaponKills: {}, bests: { score: 0, kills: 0, streak: 0, longestKill: 0, damage: 0, multi: 0, accuracy: 0 },
     survivalBest: {}, mapStars: {}, modesWon: {}, mapsFinished: {}, achievements: {}, challengesDone: 0,
     bestLevel: 1, prestige: 0,
+    crates: CRATES.starting, cratesEarned: CRATES.starting, crateItems: {},
   };
 }
 
@@ -145,10 +161,58 @@ class Progress {
 
   /** Add XP on its own (daily challenges finished in a match you left early). */
   addXp(xp: number): void {
+    const before = levelInfo(this.data.xp).level;
     this.data.xp += xp;
     this.data.lifetimeXp += xp;
     this.data.bestLevel = Math.max(this.data.bestLevel, levelInfo(this.data.xp).level);
+    this.levelCrates(before);
     this.save();
+  }
+
+  /** One crate per level gained since `before`. */
+  private levelCrates(before: number): number {
+    const n = Math.max(0, levelInfo(this.data.xp).level - before) * CRATES.perLevel;
+    this.giveCrates(n);
+    return n;
+  }
+
+  private giveCrates(n: number): void {
+    this.data.crates += n;
+    this.data.cratesEarned += n;
+  }
+
+  /** Open a crate (if you have one): a random rarity, then a random item of it you don't own yet. */
+  openCrate(rand = Math.random): CrateResult | null {
+    const d = this.data;
+    if (d.crates <= 0) return null;
+    d.crates--;
+    const total = RARITIES.reduce((a, r) => a + CRATES.odds[r], 0);
+    let roll = rand() * total;
+    let rarity: Rarity = 'common';
+    for (const r of RARITIES) {
+      roll -= CRATES.odds[r];
+      if (roll < 0) {
+        rarity = r;
+        break;
+      }
+    }
+    const missing = crateItems().filter((it) => it.rarity === rarity && !d.crateItems[it.id]);
+    let result: CrateResult;
+    if (missing.length) {
+      const item = missing[Math.floor(rand() * missing.length)];
+      d.crateItems[item.id] = Date.now();
+      result = { rarity, item, xp: 0 };
+    } else {
+      const xp = CRATES.duplicateXp[rarity];
+      result = { rarity, item: null, xp };
+      const before = levelInfo(d.xp).level;
+      d.xp += xp;
+      d.lifetimeXp += xp;
+      d.bestLevel = Math.max(d.bestLevel, levelInfo(d.xp).level);
+      this.levelCrates(before);
+    }
+    this.save();
+    return result;
   }
 
   /** Can you prestige now (level 50 or more, and not at the last prestige)? */
@@ -175,6 +239,7 @@ class Progress {
   /** A daily (or weekly) challenge was completed. */
   challengeDone(): void {
     this.data.challengesDone++;
+    this.giveCrates(CRATES.perChallenge);
     this.save();
   }
 
@@ -190,6 +255,7 @@ class Progress {
   record(m: MatchRecord): RecordResult {
     const before = structuredClone(this.data);
     const d = this.data;
+    const levelBefore = levelInfo(d.xp).level;
     d.xp += m.xp;
     d.lifetimeXp += m.xp;
     d.matches++;
@@ -241,8 +307,9 @@ class Progress {
     d.xp += achievementXp;
     d.lifetimeXp += achievementXp;
     d.bestLevel = Math.max(d.bestLevel, levelInfo(d.xp).level);
+    const crates = this.levelCrates(levelBefore);
     this.save();
-    return { before, after: structuredClone(d), newBests, firstRecords, achievements: earned, achievementXp, stars: [starsBefore, stars(d.mapStars[m.map])], survivalRecord };
+    return { crates, before, after: structuredClone(d), newBests, firstRecords, achievements: earned, achievementXp, stars: [starsBefore, stars(d.mapStars[m.map])], survivalRecord };
   }
 }
 

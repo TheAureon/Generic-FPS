@@ -187,6 +187,13 @@ export function matchReport(parent: HTMLElement, r: EndReport): () => void {
     }
   }
 
+  // ---- Career crates earned (level-ups and challenges) ----
+  const crates = (r.after.cratesEarned ?? 0) - (r.before.cratesEarned ?? 0);
+  if (crates > 0) {
+    const box = add(wrap, 'report-crates');
+    box.innerHTML = `<div class="rcr-icon">${crates > 1 ? `×${crates}` : '+1'}</div><div class="rr-text"><div class="rr-eyebrow">Loot</div><div class="rr-name">${crates} new crate${crates > 1 ? 's' : ''}</div><div class="rr-info">Open them in Career → Crates (main menu).</div></div>`;
+  }
+
   // ---- Unlocks and weapon mastery ----
   if (r.unlocks?.length || r.mastery?.length) {
     const box = add(wrap, 'report-unlocks');
@@ -313,7 +320,7 @@ function animateXp(box: HTMLElement, r: EndReport, later: (ms: number, f: () => 
 }
 
 /** A preview background for an unlock (camo swatch, color, card...). */
-function unlockLook(id: string): string {
+export function unlockLook(id: string): string {
   const [kind, a, b] = id.split(':');
   if (kind === 'camo') {
     const c = CAMOS.find((x) => x.id === b);

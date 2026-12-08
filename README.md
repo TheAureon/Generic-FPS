@@ -129,7 +129,6 @@ Can't decide? Click **🎲 Random** at the bottom of the match setup: it picks a
   - **Insane** is meant to be unfair. Bots react almost instantly and their aim barely wavers, even while you're moving. They aim at your head and fire long bursts with hardly a pause. They see almost all the way around them (only right behind them is safe), remember where you were for 30 seconds, and their bullets hit 40% harder than yours. Expect to die a lot; it pays ×5 XP.
 - **Bots**: 1–10. In team modes you're on Blue with half of them (rounded down); Red gets the rest (e.g. 6 bots: you + 3 vs 3).
 - **To win** (depends on the mode): Free for All kills (10/20/30), Team Deathmatch team kills (25/50/75), King of the Hill seconds (30/60/90), Court of the Hill team seconds (60/100/150), Capture the Flag captures (1/3/5), Control points (150/250/400)
-- **Loot crates**: On or Off (see Loot crates below). Not in Training Course, One in the Chamber, Prop Hunt, Arena Ladder or the Daily Challenge.
 
 ### Game modes
 
@@ -322,6 +321,7 @@ Open **Career** from the main menu.
 - **Armory**: each gun has a **mastery** level from your kills with it (10, 25, 50, 100, 150, 225, 300, 400, 500 and 650 kills). Mastery 2, 4, 6 and 8 unlock that gun's **Woodland**, **Desert**, **Digital** and **Tiger** camos, and mastery 10 unlocks **Gold**. Your level unlocks camos for every gun: Arctic (5), Crimson (10), Carbon (15), Cobalt (20), Neon (25, it glows), Obsidian (30) and Royal (50). **Prestige** and **Diamond** (gold on every gun) are special. Pick a camo per gun.
 - **Look**: glove colors, crosshair styles (Classic, Dot, Circle, Cross, T) and colors, and the **menu backdrop** (Dusk, Night, Dawn, Storm, Golden Hour).
 - **Profile**: your **calling card** (the background of your player card), a **title** (any achievement you've earned) and **prestige**.
+- **Crates**: open your loot crates (see below).
 - **Medals**: your medal collection: every medal with how many times you've earned it, unearned ones as silhouettes, and how many of each color you have. Collecting every bronze, silver, gold or legendary medal (and then every medal) earns achievements, and the last one unlocks the **Collector** calling card.
 - **Achievements**: all of them, earned (with the date) or locked, and their XP.
 - **Records**: your personal bests, career totals, and each map's stars, survival best and matches played.
@@ -330,6 +330,21 @@ Open **Career** from the main menu.
 Unlocks come roughly one per level up to 50 (the next one is always a level or two away), from weapon mastery, from achievements and from prestige. They only change how things look. Locked items show what unlocks them, and the match report lists anything new you unlocked.
 
 **Prestige**: at level 50 you can start over at level 1 (click twice to confirm). You get a prestige star on your emblem (up to 10), the Prestige camo, card and gloves, and the *Prestige* achievement. You keep everything you've unlocked, your stats, and your total (lifetime) XP, which is what the UsForge leaderboard shows. What you've equipped is saved in your browser.
+
+### Loot crates
+
+You earn a **crate** for every level you gain and for every daily or weekly challenge you finish (new careers start with 2). The match report says when you got one, and the main menu shows how many are waiting. Open them in **Career → Crates**: a strip of items spins past and slows down on your prize, and you can **Equip** it straight away.
+
+Crates hold 27 crate-only cosmetics you can't get any other way:
+
+| Rarity | Chance | What's in it |
+|---|---|---|
+| Common | 60% | Slate and Rust camos, Navy and Saddle Brown gloves, Orange crosshair, Concrete, Ocean and Woodland cards |
+| Rare | 27% | Jungle and Glacier camos, Crimson and Teal gloves, Pink crosshair, Circuit and Tiger Stripe cards |
+| Epic | 10% | Magma and Toxic camos (they glow), Neon Lime gloves, Violet crosshair, Vaporwave and Toxic cards |
+| Legendary | 3% | Galaxy and Dragon camos, Chrome gloves, Gold crosshair, Supernova and Gold Rush cards |
+
+Crate camos work on every gun. You never get a repeat: once you own everything of the rarity you roll, you get XP instead (250 / 500 / 1,000 / 2,500). The Collection below the Open button shows what you have and what's still out there. Crates only change looks, never how the game plays.
 
 ### Daily and weekly challenges
 
@@ -367,19 +382,6 @@ Walk over a pickup to grab it. Each one comes back 20–30 seconds after it's ta
 - **Ammo** (ammo can): two spare magazines for every gun, plus a grenade
 
 Bots use pickups too: hurt bots go for health, and bots have the same ammo as you (a full magazine plus the same spare rounds, refilled by ammo pickups), so they have to fetch ammo when they run low. Bots don't wear armor.
-
-### Loot crates
-
-Three dark steel crates with glowing gold stripes sit at random spots on the map (gold **?** marks on the minimap). Walk into one and it pops open with a random reward. The color of the light beam shows how lucky you got:
-
-| Rarity | Chance | Beam | You get |
-|---|---|---|---|
-| Common | 55% | white | One of: +35 health, +50 armor, or ammo |
-| Rare | 28% | blue | Full health and full armor |
-| Epic | 13% | purple | Every gun's spare ammo full, plus all grenades and throwing knives |
-| Legendary | 4% | gold | A free airstrike or attack dog (press **X**), plus everything above |
-
-About 40 seconds after a crate is opened, a new one appears somewhere else. Only you can open crates; bots ignore them. Turn them off in the match setup (**Loot crates: Off**).
 
 ### Settings
 
@@ -477,9 +479,9 @@ Each bot runs a state machine (`src/bots/BotBrain.ts`). Press **B** to see each 
 | `MODES`          | Each mode's win targets, hill size and how often it moves, flag return time, zone capture time, the Battle Royale zone stages |
 | `SURVIVAL`       | Wave growth, break between waves, health on wave clear |
 | `PICKUPS`        | How much pickups give and how long they take to come back |
-| `LOOT`           | Loot crates: how many, how long until a new one, the chance of each rarity, beam colors, and the modes without them |
 | `CONFIG.quality` | What Low / Medium / High graphics mean |
 | `CONFIG.render.mapsKept` | How many built maps stay ready in memory (default 3) |
+| `CRATES` | Career loot crates: how many you get per level and per challenge, how many to start with, the chance of each rarity, and the XP for repeats |
 | `REWARDS` | Points for kills and medals, multikill time window, longshot distance, XP per difficulty, XP per level |
 
 Examples:
@@ -540,7 +542,7 @@ src/
                   and all their animation settings (animations.ts)
   modes/          The game modes' rules (one file each), plus objectives.ts: where hills,
                   zones and flags go, and how they look
-  pickups/        Health, armor, and ammo pickups, and loot crates
+  pickups/        Health, armor, and ammo pickups
   map/            Map format, map builder (incl. baked lighting), 3D detail (bricks, panels,
                   crates, barriers), and maps/ (the map data)
   render/         Graphics quality, shader tweaks, and the bloom/reflection pipeline

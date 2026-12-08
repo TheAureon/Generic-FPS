@@ -79,12 +79,6 @@ export class Killstreaks {
     });
   }
 
-  /** A free reward (from a loot crate), ready to use with X. */
-  grant(reward: 'airstrike' | 'dog'): void {
-    this.ready.push(reward);
-    audio.play('streak_ready');
-  }
-
   get uavActive(): boolean {
     return this.uavLeft > 0;
   }
