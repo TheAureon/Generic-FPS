@@ -40,6 +40,76 @@ vWorld = (modelMatrix * surfWorld).xyz;`,
   mat.customProgramCacheKey = () => `baked-light-${mat.type}${sameBothSides ? '-2s' : ''}`;
 }
 
+/** The water's clock (seconds), shared by every water surface. Set by animateMaterials. */
+export const waterTime = { value: 0 };
+
+/**
+ * Turns a baked-light material into water: moving waves (several swells plus
+ * fine ripples, by world position, calmer in the distance so it doesn't
+ * shimmer), strong reflections of the sky, sharp sun glints, and more
+ * see-through and greener when you look straight down into it.
+ */
+export function addWaterSurface(mat: THREE.MeshStandardMaterial): void {
+  addBakedLighting(mat);
+  const base = mat.onBeforeCompile;
+  mat.defines = { ...(mat.defines ?? {}), WATER: '' };
+  mat.onBeforeCompile = (shader, renderer) => {
+    base.call(mat, shader, renderer);
+    shader.uniforms.uWaterTime = waterTime;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', `uniform float uWaterTime;\n${WATER_WAVES}\nvoid main() {`)
+      .replace(
+        'diffuseColor.rgb *= surfaceVariation(vWorld);',
+        `{
+  // Looking straight down: you see into it (greener, clearer). At a low angle: darker, more solid.
+  float facing = abs(normalize(cameraPosition - vWorld).y);
+  diffuseColor.rgb = mix(vec3(0.016, 0.07, 0.085), vec3(0.06, 0.2, 0.19), facing);
+  diffuseColor.a *= mix(0.97, 0.86, facing);
+}`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+{
+  vec3 faceN = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+  if (abs(faceN.y) > 0.7) {
+    vec2 g = waterSlope(vWorld.xz, length(vWorld - cameraPosition));
+    vec3 nW = normalize(vec3(-g.x, 1.0, -g.y));
+    normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);
+  }
+}`,
+      )
+      // Brighter reflections of the sky than other surfaces get.
+      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectSpecular )\nradiance *= 3.5;\n#endif');
+  };
+  mat.customProgramCacheKey = () => `water-${mat.type}`;
+}
+
+/** GLSL: the water's slope (for its normal) at a point, from moving waves. */
+const WATER_WAVES = `
+vec2 waveSlope(vec2 p, vec2 d, float k, float w, float a) {
+  return d * (k * a * cos(dot(d, p) * k + uWaterTime * w));
+}
+vec2 waterSlope(vec2 p, float dist) {
+  vec2 g = vec2(0.0);
+  // Swells crossing at different angles and speeds.
+  g += waveSlope(p, vec2(0.8, 0.6), 0.7, 1.1, 0.1);
+  g += waveSlope(p, vec2(-0.55, 0.83), 1.5, 1.7, 0.055);
+  g += waveSlope(p, vec2(0.2, -0.98), 2.9, 2.4, 0.03);
+  g += waveSlope(p, vec2(-0.96, -0.28), 5.1, 3.3, 0.016);
+  // Fine wind ripples (noise, drifting), only up close.
+  float near = clamp(1.0 - dist / 45.0, 0.0, 1.0);
+  if (near > 0.0) {
+    vec3 q = vec3(p * 2.4 + vec2(uWaterTime * 0.4, uWaterTime * 0.25), uWaterTime * 0.35);
+    float e = 0.12;
+    float n0 = svNoise(q);
+    g += vec2(svNoise(q + vec3(e * 2.4, 0.0, 0.0)) - n0, svNoise(q + vec3(0.0, e * 2.4, 0.0)) - n0) / e * 0.05 * near;
+  }
+  // Calmer far away (no shimmering).
+  return g / (1.0 + dist * 0.035);
+}
+`;
+
 /** GLSL: smooth random patches by world position (value noise, two sizes). */
 const SURFACE_VARIATION = `
 float svHash(vec3 p) {

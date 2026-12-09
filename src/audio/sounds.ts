@@ -68,6 +68,7 @@ export type SoundId =
   | 'katana_hit'
   | 'grenade_bounce'
   | 'explosion'
+  | 'splash'
   | 'challenge';
 
 export const SAMPLE_FILES: Partial<Record<SoundId, string>> = {};
@@ -155,6 +156,12 @@ export const SYNTHS: Record<SoundId, Synth> = {
     noiseBurst(s, { type: 'highpass', freq: 3500, gain: 0.5, decay: 0.25 });
     noiseBurst(s, { type: 'bandpass', freq: 1800, q: 1, gain: 0.3, decay: 0.12 });
     for (let i = 0; i < 6; i++) tone(s, { type: 'sine', from: 3000 + Math.random() * 3000, to: 2800 + Math.random() * 2500, gain: 0.04, decay: 0.08, delay: 0.08 + Math.random() * 0.5 });
+  },
+  splash: (s) => {
+    // Water: a soft, watery hiss with a little low "plop".
+    noiseBurst(s, { type: 'bandpass', freq: 1400, q: 0.8, gain: 0.35, decay: 0.22 });
+    noiseBurst(s, { type: 'highpass', freq: 3800, gain: 0.12, decay: 0.12, delay: 0.03 });
+    tone(s, { type: 'sine', from: 420, to: 180, gain: 0.12, decay: 0.09 });
   },
   streak_ready: (s) => {
     // Two quick rising beeps.

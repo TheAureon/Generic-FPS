@@ -234,6 +234,7 @@ function records(p: HTMLElement): void {
   t2(c.wins.toLocaleString('en-US'), 'Wins');
   t2(c.kills.toLocaleString('en-US'), 'Kills');
   t2(c.deaths ? (c.kills / c.deaths).toFixed(2) : String(c.kills), 'K/D');
+  t2((c.assists ?? 0).toLocaleString('en-US'), 'Assists');
   t2(c.headshots.toLocaleString('en-US'), 'Headshot kills');
   t2(c.damage.toLocaleString('en-US'), 'Damage');
   t2(c.lifetimeXp.toLocaleString('en-US'), 'Lifetime XP');

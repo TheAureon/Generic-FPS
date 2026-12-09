@@ -46,6 +46,7 @@ import { HordeDefense } from '../modes/HordeDefense';
 import { Zombies } from '../modes/Zombies';
 import { ArenaLadder } from '../modes/ArenaLadder';
 import { Pickups, type Collector } from '../pickups/Pickups';
+import { findWater, waterAt, waterCrossing, type WaterArea } from '../map/water';
 import { Player } from '../player/Player';
 import { PlayerController } from '../player/PlayerController';
 import type { Hud } from '../ui/Hud';
@@ -100,6 +101,14 @@ export class Match {
 
   readonly kills = new Map<string, number>();
   readonly deaths = new Map<string, number>();
+  readonly assists = new Map<string, number>();
+  /** The map's water (lakes, rivers, the sea), for splashes. */
+  private water: WaterArea[] = [];
+  private _splash = new THREE.Vector3();
+  /** People wading: seconds until their next ripple, and whether they were above the water last frame. */
+  private wading = new Map<string, { next: number; above: boolean }>();
+  /** Recent damage to each fighter, by attacker (for assists). */
+  private hurtBy = new Map<string, Map<string, { damage: number; at: number }>>();
   /** Seconds of play so far. */
   time = 0;
   /** Player shooting stats. */
@@ -326,6 +335,7 @@ export class Match {
     this.player = new Player(this.controller);
     this.effects = new Effects(this.scene);
     this.pickups = new Pickups(this.scene, this.map.def.pickups ?? []);
+    this.water = findWater(this.map.def);
     (this.map.def.practiceTargets ?? []).forEach((t, i) => this.dummies.push(new TargetDummy(`Dummy ${i + 1}`, t, this.scene)));
 
     this.sides = teamSides(this.map.def);
@@ -362,6 +372,7 @@ export class Match {
       combatants: () => this.combatants(),
       kills: this.kills,
       deaths: this.deaths,
+      assists: this.assists,
       get time() { return self.time; },
       scene: this.scene,
       world: this.map.world,
@@ -472,6 +483,12 @@ export class Match {
     this.effects.tracer = (from, to) => {
       this.killcam.recordTracer(from, to);
       tracer(from, to);
+      // A bullet going into the water: a little splash where it goes in.
+      const at = waterCrossing(this.water, from, to, this._splash);
+      if (at) {
+        this.effects.splash(at);
+        if (at.distanceTo(this.player.position) < 30) audio.play('splash', { position: at, volume: 0.45 });
+      }
     };
     if (!this.mode.noKillstreaks) {
       this.killstreaks = new Killstreaks({
@@ -535,10 +552,16 @@ export class Match {
       audio.play(armorHit ? 'armor_hit' : 'hurt', { volume: 0.9 });
     };
     this.unsubscribers.push(
+      events.on('damage', (e) => this.noteDamage(e.attacker, e.victim, e.amount)),
       events.on('kill', (e) => {
         if (e.killer !== e.victim) this.kills.set(e.killer, (this.kills.get(e.killer) ?? 0) + 1);
         this.deaths.set(e.victim, (this.deaths.get(e.victim) ?? 0) + 1);
-        hud.addKill(e.killer, e.victim, e.weapon, e.headshot, this.teamColor(e.killer), this.teamColor(e.victim));
+        const helpers = this.assistsFor(e.victim, e.killer);
+        hud.addKill(e.killer, e.victim, e.weapon, e.headshot, this.teamColor(e.killer), this.teamColor(e.victim), helpers[0]?.who, helpers.length > 1 ? helpers.length - 1 : 0);
+        for (const h of helpers) {
+          this.assists.set(h.who, (this.assists.get(h.who) ?? 0) + 1);
+          events.emit('assist', { who: h.who, victim: e.victim, killer: e.killer, damage: h.damage });
+        }
         if (e.victim === this.player.name) audio.play('death');
       }),
       events.on('kill', () => this.updateChallenges()),
@@ -657,6 +680,75 @@ export class Match {
     }
   }
 
+  /** Ripples (and splashy steps) around anyone walking through water; a big splash when someone drops in. */
+  private updateWading(dt: number): void {
+    if (!this.water.length) return;
+    const people: { name: string; position: THREE.Vector3; velocity: THREE.Vector3; alive: boolean }[] = [
+      { name: this.player.name, position: this.player.position, velocity: this.controller.velocity, alive: this.player.isAlive() },
+      ...this.bots.bots.map((b) => ({ name: b.name, position: b.position, velocity: b.velocity, alive: b.isAlive() })),
+    ];
+    for (const p of people) {
+      const top = p.alive ? waterAt(this.water, p.position.x, p.position.z) : null;
+      let w = this.wading.get(p.name);
+      if (!w) this.wading.set(p.name, (w = { next: 0, above: true }));
+      // In the water: feet below the surface, but not swimming deep under it.
+      const inWater = top !== null && p.position.y < top && p.position.y > top - 2.2;
+      if (!inWater) {
+        w.above = true;
+        continue;
+      }
+      const at = this._splash.set(p.position.x, top!, p.position.z);
+      const near = at.distanceTo(this.player.position) < 25;
+      if (w.above && p.velocity.y < -3) {
+        // Dropped in from above.
+        this.effects.splash(at, true);
+        if (near) audio.play('splash', { position: at, volume: 1 });
+      }
+      w.above = false;
+      const speed = Math.hypot(p.velocity.x, p.velocity.z);
+      w.next -= dt;
+      if (w.next <= 0) {
+        if (speed > 0.6) {
+          this.effects.ripple(at, 0.9 + speed * 0.08, 1.0);
+          if (near) audio.play('splash', { position: at, volume: p.name === this.player.name ? 0.35 : 0.2 });
+          w.next = Math.max(0.22, 0.5 - speed * 0.04);
+        } else {
+          // Standing still: slow, gentle rings.
+          this.effects.ripple(at, 0.7, 1.6);
+          w.next = 1.3;
+        }
+      }
+    }
+  }
+
+  /** Remember who hurt whom (for assists). */
+  private noteDamage(attacker: string, victim: string, amount: number): void {
+    if (attacker === victim || amount <= 0) return;
+    let by = this.hurtBy.get(victim);
+    if (!by) this.hurtBy.set(victim, (by = new Map()));
+    const prev = by.get(attacker);
+    // Damage older than the assist window doesn't count any more.
+    const fresh = prev && this.time - prev.at <= REWARDS.assist.window;
+    by.set(attacker, { damage: (fresh ? prev.damage : 0) + amount, at: this.time });
+  }
+
+  /** Who gets an assist for this kill (most damage first). Clears the victim's damage list. */
+  private assistsFor(victim: string, killer: string): { who: string; damage: number }[] {
+    const by = this.hurtBy.get(victim);
+    this.hurtBy.delete(victim);
+    if (!by) return [];
+    const A = REWARDS.assist;
+    const out: { who: string; damage: number }[] = [];
+    for (const [who, h] of by) {
+      if (who === killer || who === victim || this.time - h.at > A.window || h.damage < A.minDamage) continue;
+      // Only people who could actually fight them (not their own teammates).
+      const w = this.combatants().find((c) => c.name === who), v = this.combatants().find((c) => c.name === victim);
+      if (!w || (w.team !== null && v && w.team === v.team)) continue;
+      out.push({ who, damage: Math.round(h.damage) });
+    }
+    return out.sort((a, b) => b.damage - a.damage);
+  }
+
   /** Everything the player's bullets can hit. */
   private targets(): readonly Damageable[] {
     this._targets.length = 0;
@@ -700,6 +792,7 @@ export class Match {
     if (this.player.isAlive()) this.killcam.stop();
     this.killcam.update(dt, this.replayTracer);
     this.killstreaks?.update(dt, this.player.isAlive());
+    this.updateWading(dt);
     this.effects.update(dt);
     this.challengeTimer -= dt;
     if (this.challengeTimer <= 0) {

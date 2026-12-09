@@ -409,14 +409,16 @@ export class Hud {
   }
 
   /** @param killerColor, victimColor team colors (team modes) */
-  addKill(killer: string, victim: string, weapon: DamageSource, headshot: boolean, killerColor?: string, victimColor?: string): void {
+  addKill(killer: string, victim: string, weapon: DamageSource, headshot: boolean, killerColor?: string, victimColor?: string, assist?: string, moreAssists = 0): void {
     const row = document.createElement('div');
-    const mine = killer === 'You' ? ' mine' : victim === 'You' ? ' died' : '';
+    const mine = killer === 'You' ? ' mine' : victim === 'You' ? ' died' : assist === 'You' ? ' helped' : '';
     row.className = `kf-row${mine}`;
     const you = (n: string) => (n === 'You' ? ' you' : '');
     const color = (c?: string) => (c ? ` style="color:${c}"` : '');
     row.innerHTML =
       `<span class="kf-name${you(killer)}"${color(killerColor)}>${esc(killer)}</span>` +
+      // Who helped: "+ Name" (and "+2" more), in the killer's color.
+      (assist ? `<span class="kf-assist${you(assist)}"${color(killerColor)}>+ ${esc(assist)}${moreAssists ? ` +${moreAssists}` : ''}</span>` : '') +
       `<span class="kf-weapon">${esc(weapon === 'zone' ? 'Zone' : SHORT[weapon])}${headshot ? `<span class="kf-head">${ICON.head}</span>` : ''}</span>` +
       `<span class="kf-name${you(victim)}"${color(victimColor)}>${esc(victim)}</span>`;
     this.killFeed.prepend(row);
@@ -628,12 +630,12 @@ export interface ScoreExtras {
 /** HTML table of scores (used by the Tab scoreboard and the end screen). */
 export function scoreTableHtml(rows: ScoreRow[], title: string, extra: ScoreExtras = {}): string {
   const hasScore = rows.some((r) => r.score !== undefined);
-  const cols = 5 + (hasScore ? 1 : 0);
+  const cols = 6 + (hasScore ? 1 : 0);
   const row = (r: ScoreRow, i: number) => {
     const kd = r.deaths === 0 ? r.kills.toFixed(1) : (r.kills / r.deaths).toFixed(2);
     const cls = [r.isPlayer ? 'me' : '', i === 0 ? 'first' : ''].filter(Boolean).join(' ');
     const team = r.team !== undefined ? ` style="--team:${TEAMS.css[r.team]}"` : '';
-    return `<tr class="${cls}${r.team !== undefined ? ' teamed' : ''}"${team}><td class="rank">${i + 1}</td><td>${esc(r.name)}</td>${hasScore ? `<td class="obj">${r.score ?? 0}</td>` : ''}<td>${r.kills}</td><td>${r.deaths}</td><td class="kd">${kd}</td></tr>`;
+    return `<tr class="${cls}${r.team !== undefined ? ' teamed' : ''}"${team}><td class="rank">${i + 1}</td><td>${esc(r.name)}</td>${hasScore ? `<td class="obj">${r.score ?? 0}</td>` : ''}<td>${r.kills}</td><td class="as">${r.assists ?? 0}</td><td>${r.deaths}</td><td class="kd">${kd}</td></tr>`;
   };
   let body: string;
   if (extra.teamScores && rows.some((r) => r.team !== undefined)) {
@@ -646,7 +648,7 @@ export function scoreTableHtml(rows: ScoreRow[], title: string, extra: ScoreExtr
       .join('');
   } else body = rows.map(row).join('');
   const scoreHead = hasScore ? `<th>${esc(extra.scoreLabel ?? 'Score')}</th>` : '';
-  return `${title ? `<div class="sb-title">${esc(title)}</div>` : ''}<table class="score-table"><thead><tr><th>#</th><th>Name</th>${scoreHead}<th>Kills</th><th>Deaths</th><th>K/D</th></tr></thead><tbody>${body}</tbody></table>`;
+  return `${title ? `<div class="sb-title">${esc(title)}</div>` : ''}<table class="score-table"><thead><tr><th>#</th><th>Name</th>${scoreHead}<th>Kills</th><th title="Assists">Assists</th><th>Deaths</th><th>K/D</th></tr></thead><tbody>${body}</tbody></table>`;
 }
 
 /** Set an inline style only if it changed (avoids needless page work). */

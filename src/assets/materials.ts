@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { MaterialId } from '../map/MapTypes';
-import { addBakedLighting } from '../render/shaders';
+import { addBakedLighting, addWaterSurface, waterTime } from '../render/shaders';
 
 /**
  * Materials for map surfaces. Textures are drawn in code on a canvas.
@@ -1114,6 +1114,13 @@ export function getMaterial(id: SurfaceId, kind: 'standard' | 'lambert' = 'stand
   const key = `${id}:${kind}`;
   let m = cache.get(key);
   if (!m) {
+    if (id === 'water' && kind === 'standard') {
+      // Real water (Medium and High): its own wave and reflection shader, no texture.
+      const water = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.04, metalness: 0, transparent: true });
+      addWaterSurface(water);
+      cache.set(key, (m = water));
+      return m;
+    }
     const s = STYLES[id];
     const scale = CARDS.has(id) ? 1 : textureScale(s, kind);
     const texKey = `${id}@${scale}`;
@@ -1177,6 +1184,7 @@ export function getMaterial(id: SurfaceId, kind: 'standard' | 'lambert' = 'stand
 
 /** Moving textures (water ripples drift). Call once per frame with the time in seconds. */
 export function animateMaterials(t: number): void {
+  waterTime.value = t;
   for (const [key, tex] of textures) if (key.startsWith('water@')) tex.offset.set(t * 0.018, t * 0.011);
   for (const [key, maps] of reliefMaps) if (key.startsWith('water@')) maps.normal.offset.set(t * 0.018, t * 0.011);
 }
