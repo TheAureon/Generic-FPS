@@ -296,6 +296,23 @@ export class Effects {
     }
   }
 
+  /**
+   * A kill: a bigger spray of blood, and for a headshot a ring of hot gold
+   * sparks and a white pop, so the last hit reads from across the map.
+   */
+  killBurst(point: THREE.Vector3, headshot: boolean): void {
+    this._v.set(0, 1, 0);
+    for (let i = 0; i < 16; i++) {
+      this.spawnParticle(point, this._v, 2 + Math.random() * 3, 0.55 + Math.random() * 0.2, 0.02, 0.02, 0.45 + Math.random() * 0.25, 8);
+    }
+    if (headshot) {
+      for (let i = 0; i < 14; i++) {
+        this.spawnParticle(point, this._v, 3 + Math.random() * 3, 1, 0.75 + Math.random() * 0.2, 0.25, 0.3 + Math.random() * 0.2, 4);
+      }
+    }
+    this.worldFlash(point, headshot ? 0.9 : 0.6, false);
+  }
+
   private spawnParticle(
     p: THREE.Vector3, n: THREE.Vector3, speed: number,
     r: number, g: number, b: number, life: number, gravity: number,

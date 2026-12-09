@@ -6,6 +6,8 @@ export interface PlayOptions {
   /** World position for 3D sound. Omit for sounds "in your head" (your own gun, UI). */
   position?: THREE.Vector3;
   volume?: number;
+  /** Pitch multiplier (1 = normal, 2 = an octave up). */
+  pitch?: number;
 }
 
 /**
@@ -179,6 +181,7 @@ class AudioEngine {
     const p = opts.position;
     if (p && !(Math.abs(p.x) < 1e4 && Math.abs(p.y) < 1e4 && Math.abs(p.z) < 1e4)) return;
     if (opts.volume !== undefined && !(opts.volume >= 0 && opts.volume < 10)) return;
+    const pitch = opts.pitch !== undefined && opts.pitch > 0.25 && opts.pitch < 4 ? opts.pitch : 1;
 
     // Too much at once (a big firefight): skip faraway sounds rather than overload the sound system.
     const dist = p ? Math.hypot(p.x - this.ear.x, p.y - this.ear.y, p.z - this.ear.z) : 0;
@@ -216,14 +219,14 @@ class AudioEngine {
     if (sample) {
       const src = ctx.createBufferSource();
       src.buffer = sample;
-      src.playbackRate.value = 0.95 + Math.random() * 0.1;
+      src.playbackRate.value = (0.95 + Math.random() * 0.1) * pitch;
       src.connect(out);
       src.onended = release;
       src.start();
       window.setTimeout(release, (sample.duration / 0.95 + 0.5) * 1000);
       return;
     }
-    SYNTHS[id]({ ctx, out, t: ctx.currentTime + 0.005, noise: this.noise });
+    SYNTHS[id]({ ctx, out, t: ctx.currentTime + 0.005, noise: this.noise, pitch });
     // Generated sounds are all short (the longest are about 2 s).
     window.setTimeout(release, SYNTH_LIFETIME * 1000);
   }

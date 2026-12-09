@@ -71,6 +71,34 @@ export const CONFIG = {
     shakePerDamage: 0.012,
   },
 
+  /**
+   * Game feel on hits and kills. All of it is off when Screen shake is off.
+   */
+  juice: {
+    /** Slow-motion freeze right after a kill (seconds of real time). */
+    hitStopKill: 0.055,
+    /** Extra freeze for a headshot kill. */
+    hitStopHeadshot: 0.03,
+    /** Extra freeze per kill in a combo (up to 3 kills' worth). */
+    hitStopPerCombo: 0.02,
+    /** How fast the world runs during the freeze (0 = fully frozen, 1 = normal). */
+    hitStopScale: 0.08,
+    /** Kills within this many seconds of each other build a combo. */
+    comboWindow: 4,
+    /** Each kill in a combo raises the kill sound this many semitones... */
+    comboSemitones: 2,
+    /** ...up to this many steps. */
+    comboMaxSteps: 6,
+    /** Field of view snaps in by this much (degrees) on a kill, then springs back. */
+    killFovPunch: 2.5,
+    /** Screen shake on a kill (0..1). */
+    killShake: 0.28,
+    /** Field of view nudge per point of damage on a hit (degrees, capped at 1). */
+    hitFovPunchPerDamage: 0.012,
+    /** Magazine share (0..1) below which each shot plays a rising low-ammo tick. */
+    lowAmmoShare: 0.25,
+  },
+
   /** Defaults for the player-adjustable settings (saved in the browser). */
   defaultSettings: {
     mouseSensitivity: 1.0,

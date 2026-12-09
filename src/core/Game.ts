@@ -15,6 +15,7 @@ import { Viewmodel } from '../weapons/Viewmodel';
 import { Input } from './Input';
 import { RenderPipeline } from '../render/Pipeline';
 import { Match } from './Match';
+import { juice } from './juice';
 import { PhotoMode } from './PhotoMode';
 import { dailyConfig } from '../modes/Daily';
 import { settings } from './Settings';
@@ -208,6 +209,7 @@ export class Game {
     this.leaveMatch();
     this.match?.dispose();
     this.lastConfig = cfg;
+    juice.reset();
     this.match = new Match(cfg, {
       camera: this.camera,
       renderer: this.renderer,
@@ -438,12 +440,15 @@ export class Game {
       m.controller.inputEnabled = alive;
       if (alive) m.controller.applyLook(this.input);
       else this.input.consumeMouseDelta();
-      this.accumulator += dt;
+      // Hit-stop: right after a kill the world runs in slow motion for a moment
+      // (your aim, gun and HUD stay at full speed).
+      const worldDt = dt * juice.worldScale(dt);
+      this.accumulator += worldDt;
       while (this.accumulator >= PHYSICS_DT) {
         m.physicsStep(PHYSICS_DT);
         this.accumulator -= PHYSICS_DT;
       }
-      m.update(dt);
+      m.update(worldDt);
     }
     m.controller.updateCamera();
     m.updateView(dt, this.camera, playing);
