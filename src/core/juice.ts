@@ -35,9 +35,15 @@ export const juice = {
     return 2 ** ((steps * CONFIG.juice.comboSemitones) / 12);
   },
 
-  /** Freeze-frame the world for `seconds` (real time), running at `scale` speed. */
-  hitStop(seconds: number, scale = CONFIG.juice.hitStopScale): void {
-    if (!settings.get().screenShake || seconds <= 0) return;
+  /** Seconds since your last kill. */
+  sinceLastKill(now = performance.now() / 1000): number {
+    return now - comboAt;
+  },
+
+  /** Freeze-frame the world for `seconds` (real time), running at `scale` speed.
+   *  `force`: even with Screen shake off (the match-winning slow motion). */
+  hitStop(seconds: number, scale = CONFIG.juice.hitStopScale, force = false): void {
+    if ((!force && !settings.get().screenShake) || seconds <= 0) return;
     stopScale = stop > 0 ? Math.min(stopScale, scale) : scale;
     stop = Math.max(stop, seconds);
   },

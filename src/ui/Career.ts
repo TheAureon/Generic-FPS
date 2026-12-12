@@ -2,7 +2,7 @@ import { WEAPONS, type WeaponId } from '../config';
 import { audio } from '../audio/AudioEngine';
 import { daily, tierName, weeklyBoard, type ChallengeStatus } from '../core/Challenges';
 import { ACHIEVEMENT_BY_ID, ACHIEVEMENT_XP } from '../core/Achievements';
-import { BACKDROPS, CAMOS, CARDS, CROSSHAIR_COLORS, GLOVES, isUnlocked, loadout, unlockName } from '../core/Cosmetics';
+import { BACKDROPS, CAMOS, CARDS, CROSSHAIR_COLORS, GLOVES, isUnlocked, loadout, MASTERY_GUNS, masteryProgress, unlockName } from '../core/Cosmetics';
 import { camoTextures } from '../assets/camos';
 import { levelInfo, progress, type Bests, type Career, type RecordResult } from '../core/Progress';
 import { MEDALS, type MatchSummary } from '../core/Rewards';
@@ -193,6 +193,31 @@ export function matchReport(parent: HTMLElement, r: EndReport): () => void {
   if (crates > 0) {
     const box = add(wrap, 'report-crates');
     box.innerHTML = `<div class="rcr-icon">${crates > 1 ? `×${crates}` : '+1'}</div><div class="rr-text"><div class="rr-eyebrow">Loot</div><div class="rr-name">${crates} new crate${crates > 1 ? 's' : ''}</div><div class="rr-info">Open them in Career → Crates (main menu).</div></div>`;
+  }
+
+  // ---- Almost there: the goals you're closest to, so "one more match" is an easy call ----
+  if (r.record) {
+    const goals: { text: string; left: string; frac: number }[] = [];
+    const L = levelInfo(r.after.xp);
+    goals.push({ text: `Level ${L.level + 1}`, left: `${(L.need - L.into).toLocaleString('en-US')} XP to go`, frac: L.into / L.need });
+    const guns = MASTERY_GUNS.map((g) => ({ g, kills: r.after.weaponKills[g] ?? 0 }))
+      .filter((x) => x.kills > 0)
+      .map((x) => ({ ...x, next: masteryProgress(x.kills) }))
+      .filter((x) => x.next)
+      .sort((a, b) => a.next!.to - a.kills - (b.next!.to - b.kills))
+      .slice(0, 2);
+    for (const { g, kills, next } of guns) {
+      const n = next!;
+      goals.push({ text: `${WEAPONS[g].name}: ${n.reward}`, left: `${n.to - kills} kill${n.to - kills === 1 ? '' : 's'} to go`, frac: (kills - n.from) / (n.to - n.from) });
+    }
+    goals.sort((a, b) => b.frac - a.frac);
+    const box = add(wrap, 'report-next');
+    box.innerHTML = `<div class="section-title">Almost there</div>`;
+    const list = add(box, 'rn-list');
+    for (const g of goals.slice(0, 3)) {
+      const it = add(list, `rn-item${g.frac >= 0.75 ? ' close' : ''}`);
+      it.innerHTML = `<div class="rn-top"><span>${g.text}</span><span class="rn-left">${g.left}</span></div><div class="rn-bar"><div class="rn-fill" style="width:${(100 * Math.min(1, g.frac)).toFixed(1)}%"></div></div>`;
+    }
   }
 
   // ---- Unlocks and weapon mastery ----

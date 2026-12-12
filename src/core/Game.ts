@@ -210,6 +210,7 @@ export class Game {
     this.match?.dispose();
     this.lastConfig = cfg;
     juice.reset();
+    this.finaleT = -1;
     this.match = new Match(cfg, {
       camera: this.camera,
       renderer: this.renderer,
@@ -487,8 +488,20 @@ export class Game {
       '` (or F3) hides this · B (or F4) shows bot paths',
     ]);
 
-    if (playing && m.mode.result) this.endMatch();
+    if (playing && m.mode.result) {
+      // Won it with a kill: let the final kill play out in slow motion first.
+      if (this.finaleT === -1 && m.mode.result.win && juice.sinceLastKill() < 0.5 && !this.forcePlay) {
+        this.finaleT = CONFIG.juice.finaleSeconds;
+        juice.hitStop(this.finaleT, CONFIG.juice.finaleScale, true);
+        this.hud.announce('Final kill', '', this.finaleT);
+        music.duck(0.3, this.finaleT + 0.5);
+      }
+      if (this.finaleT > 0) this.finaleT = Math.max(0, this.finaleT - dt);
+      if (this.finaleT <= 0) this.endMatch();
+    }
   }
+  /** Seconds left of the match-winning slow motion (-1: none yet this match). */
+  private finaleT = -1;
 
   /** Objectives and teammates, projected onto the screen. Objectives off screen stick to the edge. */
   private updateMarkers(m: Match): void {

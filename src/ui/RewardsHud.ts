@@ -65,11 +65,14 @@ export class RewardsHud implements RewardsDisplay {
   private badgeStreak: HTMLDivElement;
   private badgeStreakNum: HTMLSpanElement;
   private flash: HTMLDivElement;
+  private masteryEl: HTMLDivElement;
+  private masteryTimer = 0;
   private flashAmount = 0;
   private _v = new THREE.Vector3();
 
   constructor(root: HTMLElement) {
     this.flash = div('fx-killflash', root);
+    this.masteryEl = div('fx-mastery glass', root);
     this.floatLayer = div('fx-floaters', root);
     this.scoreEl = div('fx-score', root);
     this.scoreTotal = div('fx-score-total', this.scoreEl);
@@ -94,6 +97,8 @@ export class RewardsHud implements RewardsDisplay {
     this.medalRow.innerHTML = '';
     this.medals = [];
     this.flashAmount = 0;
+    this.masteryTimer = 0;
+    this.masteryEl.style.opacity = '0';
     this.badgeScore.textContent = '0';
     this.streak(0);
   }
@@ -140,6 +145,23 @@ export class RewardsHud implements RewardsDisplay {
     this.badgeStreak.classList.toggle('hot', count >= 5);
     this.badgeStreakNum.textContent = String(count);
     if (count >= 2) restart(this.badgeStreak, 'bump');
+  }
+
+  /**
+   * Weapon mastery after a kill: a small card with the gun's progress bar
+   * toward its next camo, or a big gold "level up" when it just got there.
+   */
+  mastery(gun: string, kills: number, from: number, to: number, reward: string, leveledUp: string | null): void {
+    const pct = (v: number) => `${Math.max(0, Math.min(100, (100 * (v - from)) / (to - from))).toFixed(1)}%`;
+    this.masteryEl.className = `fx-mastery glass${leveledUp ? ' up' : ''}`;
+    this.masteryEl.innerHTML = leveledUp
+      ? `<div class="fxm-top"><span class="fxm-gun">${esc(gun)}</span><span class="fxm-new">Unlocked</span></div><div class="fxm-reward">${esc(leveledUp)}</div>`
+      : `<div class="fxm-top"><span class="fxm-gun">${esc(gun)}</span><span class="fxm-count">${kills} / ${to}</span></div>
+        <div class="fxm-bar"><div class="fxm-fill" style="--from:${pct(kills - 1)};--to:${pct(kills)}"></div></div>
+        <div class="fxm-next">${to - kills <= 5 ? `<b>${to - kills} more</b> for ` : 'Next: '}${esc(reward)}</div>`;
+    this.masteryEl.style.opacity = '1';
+    restart(this.masteryEl, 'pop');
+    this.masteryTimer = leveledUp ? 3.2 : 2;
   }
 
   killFlash(headshot: boolean): void {
@@ -205,6 +227,10 @@ export class RewardsHud implements RewardsDisplay {
         m.el.remove();
         this.medals.splice(i, 1);
       } else m.el.style.opacity = Math.min(1, m.life * 2).toFixed(2);
+    }
+    if (this.masteryTimer > 0) {
+      this.masteryTimer -= dt;
+      this.masteryEl.style.opacity = Math.min(1, Math.max(0, this.masteryTimer) * 3).toFixed(2);
     }
     this.flashAmount = Math.max(0, this.flashAmount - dt * 3);
     this.flash.style.opacity = this.flashAmount.toFixed(2);
