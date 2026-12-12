@@ -1383,6 +1383,11 @@ body {
 }
 .kf-name { color: #ff9b85; }
 .kf-name.you { color: var(--gold); }
+/* "+ Name": who helped with the kill (an assist). */
+.kf-assist { margin-left: -4px; font-size: 0.85em; opacity: 0.72; color: #ff9b85; }
+.kf-assist.you { color: var(--gold); opacity: 1; }
+.kf-row.helped { border-left-color: rgba(242, 182, 60, 0.55); }
+.score-table td.as { opacity: 0.75; }
 .kf-weapon {
   display: flex;
   align-items: center;

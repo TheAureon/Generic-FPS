@@ -300,6 +300,7 @@ export class Game {
     const xpLines: [string, number][] = [
       ['Kills', s.breakdown.kills],
       ['Headshots', s.breakdown.headshots],
+      ...(s.breakdown.assists ? [['Assists', s.breakdown.assists] as [string, number]] : []),
       ['Medals & streaks', s.breakdown.medals],
       ...(s.breakdown.objective ? [['Objective', s.breakdown.objective] as [string, number]] : []),
       ['Match completed', REWARDS.points.finish],
@@ -316,7 +317,7 @@ export class Game {
     // Novice and Beginner are practice: nothing goes on your career (no XP, no stats).
     const record = multiplier > 0
       ? progress.record({
-        xp, win: result.win, kills: s.kills, deaths: s.deaths, headshots: s.headshots, bestStreak: s.bestStreak, bestMulti: s.bestMulti,
+        xp, win: result.win, kills: s.kills, deaths: s.deaths, assists: s.assists, headshots: s.headshots, bestStreak: s.bestStreak, bestMulti: s.bestMulti,
         longestKill: s.longestKill, damage: s.damage, score: s.score, accuracy, medals: s.medals, weaponKills: s.weaponKills as Record<string, number>,
         mode: m.config.mode, map: m.config.map, difficulty: m.config.difficulty, wavesCleared: result.wavesCleared,
       })

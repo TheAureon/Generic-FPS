@@ -50,6 +50,8 @@ export interface ScoreRow {
   name: string;
   kills: number;
   deaths: number;
+  /** Kill assists (hurt someone a teammate or rival then finished off). */
+  assists?: number;
   isPlayer: boolean;
   /** Team modes: 0 = Blue, 1 = Red. */
   team?: number;
@@ -115,6 +117,8 @@ export interface ModeContext {
   /** Kills and deaths so far, by name. */
   kills: Map<string, number>;
   deaths: Map<string, number>;
+  /** Kill assists per name. */
+  assists: Map<string, number>;
   /** Seconds since the match started. */
   readonly time: number;
   scene: THREE.Scene;
@@ -218,6 +222,7 @@ export function scoreRows(ctx: ModeContext, score?: (name: string) => number): S
       name: c.name,
       kills: ctx.kills.get(c.name) ?? 0,
       deaths: ctx.deaths.get(c.name) ?? 0,
+      assists: ctx.assists.get(c.name) ?? 0,
       isPlayer: c === (ctx.player as Combatant),
       ...(c.team !== null ? { team: c.team } : {}),
       ...(score ? { score: Math.floor(score(c.name)) } : {}),

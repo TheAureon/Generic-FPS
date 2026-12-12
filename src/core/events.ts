@@ -11,6 +11,8 @@ export interface GameEvents {
   shot: { shooter: string; weapon: WeaponId; position: THREE.Vector3; hearingRange: number };
   damage: { attacker: string; victim: string; amount: number; part: HitPart; killed: boolean };
   kill: { killer: string; victim: string; weapon: DamageSource; headshot: boolean };
+  /** Someone helped with a kill: they hurt the victim, someone else finished them. */
+  assist: { who: string; victim: string; killer: string; damage: number };
   pickup: { who: string; type: PickupType };
   /** A loud sound that isn't a gunshot (a grenade going off): bots hear it. */
   noise: { source: string; position: THREE.Vector3; hearingRange: number };

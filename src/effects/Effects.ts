@@ -54,6 +54,8 @@ export class Effects {
   private fireballs: { sprite: THREE.Sprite; life: number; max: number; size: number }[] = [];
   private smoke: { sprite: THREE.Sprite; life: number; max: number; size: number; vel: THREE.Vector3 }[] = [];
   private blastLight = new THREE.PointLight(0xff9a40, 0, 18, 1.6);
+  /** Rings spreading out on water (splashes, people wading). */
+  private ripples: { mesh: THREE.Mesh; life: number; max: number; size: number }[] = [];
 
   constructor(private scene: THREE.Scene) {
     // ---- Tracers: a thin glowing box, stretched along the bullet path.
@@ -135,6 +137,38 @@ export class Effects {
       this.smoke.push({ sprite, life: 0, max: 1, size: 1, vel: new THREE.Vector3() });
     }
     if (lights) scene.add(this.blastLight);
+
+    // ---- Water ripples: flat rings that grow and fade.
+    const ringGeo = new THREE.RingGeometry(0.9, 1, 40);
+    ringGeo.rotateX(-Math.PI / 2);
+    for (let i = 0; i < 40; i++) {
+      const mesh = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xd4ecf6, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+      mesh.visible = false;
+      mesh.renderOrder = 2;
+      scene.add(mesh);
+      this.ripples.push({ mesh, life: 0, max: 1, size: 1 });
+    }
+  }
+
+  /** A ring spreading out on the water surface at `at` (its y is the surface). */
+  ripple(at: THREE.Vector3, size = 1, seconds = 1.1): void {
+    const r = this.ripples.find((x) => x.life <= 0) ?? this.ripples.reduce((a, b) => (a.life < b.life ? a : b));
+    r.life = r.max = seconds;
+    r.size = size;
+    r.mesh.position.set(at.x, at.y + 0.015, at.z);
+    r.mesh.visible = true;
+  }
+
+  /** Something hit the water: a spray of droplets and rings. `big` for a person jumping in. */
+  splash(at: THREE.Vector3, big = false): void {
+    const up = this._v.set(0, 1, 0);
+    const n = big ? 34 : 12;
+    for (let i = 0; i < n; i++) {
+      const c = 0.75 + Math.random() * 0.25;
+      this.spawnParticle(at, up, (big ? 2.5 : 1.8) + Math.random() * (big ? 3 : 2.5), c * 0.85, c * 0.95, c, 0.45 + Math.random() * 0.35, 11);
+    }
+    this.ripple(at, big ? 1.8 : 0.9, big ? 1.4 : 0.9);
+    this.ripple(at, big ? 1.1 : 0.5, big ? 1.0 : 0.6);
   }
 
   /** A grenade going off: a fireball, flying sparks and debris, then rolling smoke. */
@@ -314,6 +348,15 @@ export class Effects {
   }
 
   update(dt: number): void {
+    for (const r of this.ripples) {
+      if (r.life <= 0) continue;
+      r.life -= dt;
+      const t = 1 - Math.max(0, r.life) / r.max;
+      // Grows fast at first, then slows; fades as it spreads.
+      r.mesh.scale.setScalar(r.size * (0.15 + 0.85 * Math.sqrt(t)));
+      (r.mesh.material as THREE.MeshBasicMaterial).opacity = 0.32 * (1 - t) * (1 - t);
+      if (r.life <= 0) r.mesh.visible = false;
+    }
     this.flashLight.intensity = Math.max(0, this.flashLight.intensity - dt * 50);
     this.blastLight.intensity = Math.max(0, this.blastLight.intensity - dt * 150);
     // Back to fire-orange after a flashbang's white light.

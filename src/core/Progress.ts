@@ -16,6 +16,8 @@ export interface Career {
   wins: number;
   kills: number;
   deaths: number;
+  /** Kill assists. */
+  assists: number;
   headshots: number;
   damage: number;
   bestStreak: number;
@@ -68,6 +70,7 @@ export interface MatchRecord {
   win: boolean;
   kills: number;
   deaths: number;
+  assists?: number;
   headshots: number;
   bestStreak: number;
   bestMulti: number;
@@ -111,7 +114,7 @@ const KEY = 'generic-fps.career.v1';
 
 function empty(): Career {
   return {
-    xp: 0, lifetimeXp: 0, matches: 0, wins: 0, kills: 0, deaths: 0, headshots: 0, damage: 0, bestStreak: 0, medals: {},
+    xp: 0, lifetimeXp: 0, matches: 0, wins: 0, kills: 0, deaths: 0, assists: 0, headshots: 0, damage: 0, bestStreak: 0, medals: {},
     weaponKills: {}, bests: { score: 0, kills: 0, streak: 0, longestKill: 0, damage: 0, multi: 0, accuracy: 0 },
     survivalBest: {}, mapStars: {}, modesWon: {}, mapsFinished: {}, achievements: {}, challengesDone: 0,
     bestLevel: 1, prestige: 0,
@@ -262,6 +265,7 @@ class Progress {
     if (m.win) d.wins++;
     d.kills += m.kills;
     d.deaths += m.deaths;
+    d.assists += m.assists ?? 0;
     d.headshots += m.headshots;
     d.damage += Math.round(m.damage);
     d.bestStreak = Math.max(d.bestStreak, m.bestStreak);

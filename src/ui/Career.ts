@@ -130,6 +130,7 @@ export function matchReport(parent: HTMLElement, r: EndReport): () => void {
   const tileDefs: [string, number, (v: number) => string, string?][] = [
     ['Score', s.score, (v) => Math.round(v).toLocaleString('en-US'), 'hero'],
     ['Kills', s.kills, (v) => String(Math.round(v))],
+    ['Assists', s.assists ?? 0, (v) => String(Math.round(v))],
     ['Deaths', s.deaths, (v) => String(Math.round(v))],
     ['K/D', kd, (v) => v.toFixed(2)],
     ['Accuracy', r.accuracy, (v) => `${Math.round(v)}%`],

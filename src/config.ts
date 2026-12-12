@@ -895,6 +895,8 @@ export const REWARDS = {
     buzzkill: 100,
     collateral: 100,
     avenger: 50,
+    /** The Wingman medal (several assists without dying). */
+    wingman: 75,
     grenadeKill: 50,
     /** Bonus for a katana kill. */
     katanaKill: 50,
@@ -908,6 +910,14 @@ export const REWARDS = {
     win: 500,
     finish: 200,
   },
+  /**
+   * Assists: you hurt an enemy and someone else finished them off. It counts
+   * if you did at least `minDamage` damage in the last `window` seconds before
+   * they died. Points: `base` + `perDamage` for each point of damage you did,
+   * at most `max` (a kill is 100). `wingman` assists without dying earn the
+   * Wingman medal.
+   */
+  assist: { window: 10, minDamage: 20, base: 25, perDamage: 0.5, max: 90, wingman: 3 },
   /** Kills this close together (seconds) count as a multikill. */
   multikillWindow: 4.5,
   /** Distances (meters) for a longshot and a point-blank kill. */

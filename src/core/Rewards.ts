@@ -34,6 +34,7 @@ export const MEDALS: Record<string, MedalDef> = {
   avenger: { name: 'Avenger', tier: 'bronze', icon: 'shield', info: 'Kill an enemy who just killed a teammate' },
   frag: { name: 'Frag Out', tier: 'bronze', icon: 'grenade', info: 'Kill with a grenade' },
   sliced: { name: 'Sliced', tier: 'bronze', icon: 'blade', info: 'Kill with the katana' },
+  wingman: { name: 'Wingman', tier: 'silver', icon: 'shield', info: `${REWARDS.assist.wingman} assists without dying` },
   wave5: { name: 'Survivor', tier: 'bronze', icon: 'shield', info: 'Clear wave 5 in Survival' },
   wave10: { name: 'Last Stand', tier: 'silver', icon: 'shield', info: 'Clear wave 10 in Survival' },
   wave15: { name: 'Unbreakable', tier: 'gold', icon: 'shield', info: 'Clear wave 15 in Survival' },
@@ -83,6 +84,8 @@ export interface MatchSummary {
   score: number;
   kills: number;
   deaths: number;
+  /** Kill assists (you hurt them, someone else finished them). */
+  assists: number;
   headshots: number;
   damage: number;
   bestStreak: number;
@@ -93,18 +96,20 @@ export interface MatchSummary {
   /** Headshot kills per gun. */
   weaponHeadshots: Partial<Record<Exclude<DamageSource, 'zone'>, number>>;
   /** Points by kind: kills, headshots, medals... (for the XP breakdown). */
-  breakdown: { kills: number; headshots: number; medals: number; objective: number };
+  breakdown: { kills: number; headshots: number; medals: number; objective: number; assists: number };
 }
 
 export class Rewards {
   readonly summary: MatchSummary = {
-    score: 0, kills: 0, deaths: 0, headshots: 0, damage: 0, bestStreak: 0, bestMulti: 0, longestKill: 0,
-    medals: {}, weaponKills: {}, weaponHeadshots: {}, breakdown: { kills: 0, headshots: 0, medals: 0, objective: 0 },
+    score: 0, kills: 0, deaths: 0, assists: 0, headshots: 0, damage: 0, bestStreak: 0, bestMulti: 0, longestKill: 0,
+    medals: {}, weaponKills: {}, weaponHeadshots: {}, breakdown: { kills: 0, headshots: 0, medals: 0, objective: 0, assists: 0 },
   };
   private streak = 0;
   private multi = 0;
   private lastKillAt = -99;
   private deathsInRow = 0;
+  /** Assists since you last died (for Wingman). */
+  private assistsInLife = 0;
   private anyKill = false;
   private lastKiller: string | null = null;
   /** Everyone's current streak (for Buzzkill). */
@@ -117,6 +122,9 @@ export class Rewards {
     this.unsub.push(
       events.on('kill', (e) => this.onKill(e.killer, e.victim, e.weapon, e.headshot)),
       events.on('waveCleared', (e) => this.onWave(e.wave)),
+      events.on('assist', (e) => {
+        if (e.who === d.player.name) this.onAssist(e.victim, e.damage);
+      }),
       events.on('damage', (e) => {
         if (e.attacker === d.player.name && e.victim !== d.player.name) this.summary.damage += Math.max(0, e.amount);
       }),
@@ -140,6 +148,7 @@ export class Rewards {
       this.streak = 0;
       this.multi = 0;
       this.deathsInRow++;
+      this.assistsInLife = 0;
       if (killer !== me) this.lastKiller = killer;
       this.d.display.streak(0);
       return;
@@ -226,6 +235,26 @@ export class Rewards {
     } else if (medals.length) {
       audio.play('medal');
     }
+  }
+
+  /** You hurt someone and another fighter finished them: points scaled by your damage. */
+  private onAssist(victim: string, damage: number): void {
+    const A = REWARDS.assist;
+    const points = Math.round(Math.min(A.max, A.base + damage * A.perDamage));
+    const s = this.summary;
+    s.assists++;
+    s.score += points;
+    s.breakdown.assists += points;
+    const lines = [{ label: `Assist on ${victim}`, points }];
+    this.assistsInLife++;
+    if (this.assistsInLife === A.wingman) {
+      lines.push({ label: MEDALS.wingman.name, points: REWARDS.points.wingman });
+      s.score += REWARDS.points.wingman;
+      s.breakdown.medals += REWARDS.points.wingman;
+      this.addMedal('wingman');
+      audio.play('medal');
+    } else audio.play('tick', { volume: 0.5 });
+    this.d.display.score(lines, s.score);
   }
 
   /** Points for playing the mode's objective (confirming a kill, time as the Juggernaut...). */
