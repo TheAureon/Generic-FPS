@@ -121,6 +121,8 @@ export const CONFIG = {
     aimKey: 'both' as 'both' | 'mouse' | 'q',
     /** HUD size: 1 = full size, down to 0.6. The crosshair always stays the same. */
     hudScale: 1,
+    /** Phones and tablets: how fast dragging on the screen turns you (1 = normal). */
+    touchSensitivity: 1.0,
     quality: 'high' as 'low' | 'medium' | 'high',
     /** Frame rate: 'auto' keeps it even on fast screens, 'max' = every screen refresh, or a cap. */
     frameRate: 'auto' as 'auto' | 'max' | '60' | '30',

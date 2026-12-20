@@ -185,6 +185,13 @@ export class PlayerController {
     if (this.key(input, 'KeyS') || this.key(input, 'ArrowDown')) fwd -= 1;
     if (this.key(input, 'KeyD') || this.key(input, 'ArrowRight')) side += 1;
     if (this.key(input, 'KeyA') || this.key(input, 'ArrowLeft')) side -= 1;
+    // Touch stick (phones): analog, so a light push walks slowly.
+    let stickMag = 1;
+    if (this.inputEnabled && (input.stick.x !== 0 || input.stick.y !== 0)) {
+      fwd = input.stick.y;
+      side = input.stick.x;
+      stickMag = Math.min(1, Math.hypot(fwd, side));
+    }
 
     // ---- Mantle: climbing onto a ledge takes over completely ----------------
     if (this.mantleT >= 0) {
@@ -254,7 +261,7 @@ export class PlayerController {
     let wz = -cosY * fwd - sinY * side;
     const len = Math.hypot(wx, wz);
     if (len > 0) { wx /= len; wz /= len; }
-    const targetVX = wx * speed, targetVZ = wz * speed;
+    const targetVX = wx * speed * stickMag, targetVZ = wz * speed * stickMag;
 
     if (this.sliding) {
       // Sliding: glide along, slowing down, steering only a little.

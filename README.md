@@ -69,6 +69,23 @@ npm install
 
 Chrome is recommended. Safari and Firefox also work.
 
+### Playing on a phone or tablet
+
+Open the game's web page (see [Putting it on a website](#putting-it-on-a-website)) on your phone or tablet and hold it sideways. The game spots the touch screen and shows on-screen controls instead of using the mouse:
+
+| Control | Action |
+| ------- | ------ |
+| Left side of the screen | Touch and drag to move (a stick appears under your thumb). Push it all the way forward to sprint |
+| Right side of the screen | Drag to look around |
+| Fire (big red button, and a smaller one on the left) | Shoot. Keep your finger down and drag to aim while you fire |
+| Aim | Aim down sights / scope (tap on, tap off) |
+| Jump, Crouch, Reload, Swap | Jump (and climb ledges), crouch (tap while sprinting to slide), reload, next gun |
+| Frag, Knife, Flash, Smoke, Katana, Light | Your gear (hold Katana to block) |
+| Use, Turret, Squad, Streak | Shown in the modes that use them |
+| Scores, Pause | Top right |
+
+Phones start on **Low** graphics for a smooth frame rate; you can change it in **Settings**, along with **Look speed** (how fast dragging turns you). On Android the game goes full screen when a match starts. Add `?touch=1` to the address to try the touch controls on a computer (or `?touch=0` to turn them off on a touch screen).
+
 ---
 
 ## Controls
