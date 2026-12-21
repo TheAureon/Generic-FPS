@@ -336,12 +336,12 @@ export class WeaponSystem {
     const busy = this.switchTo >= 0 || this.raiseTimer > 0 || this.slashing || this.blocking || this.d.player.mantling;
     // I: inspect the gun (stops as soon as you do anything else).
     if (input.wasPressed('KeyI') && !busy && !w.reloading && this.ads < 0.05) this.viewmodel.inspect();
-    if (input.isMouseDown(0) || input.isMouseDown(2) || input.isDown('KeyQ') || input.wasPressed('KeyR') || this.slashing || busy) this.viewmodel.stopInspect();
+    if (input.isMouseDown(0) || input.isMouseDown(2) || input.isDown('KeyQ') || input.touchAim || input.wasPressed('KeyR') || this.slashing || busy) this.viewmodel.stopInspect();
 
     // Aim down sights: hold right mouse and/or Q (Settings → Aim / scope).
     // (The sniper also comes off the scope while its bolt is being worked.)
     const aimKey = settings.get().aimKey;
-    const aimHeld = (aimKey !== 'q' && input.isMouseDown(2)) || (aimKey !== 'mouse' && input.isDown('KeyQ'));
+    const aimHeld = (aimKey !== 'q' && input.isMouseDown(2)) || (aimKey !== 'mouse' && input.isDown('KeyQ')) || input.touchAim;
     const wantAds =
       aimHeld && !busy && !(w.reloading && w.stats.reloadStyle === 'magazine') && !this.viewmodel.cyclingBolt;
     const aimRate = COMBAT.aimSpeed * dt;

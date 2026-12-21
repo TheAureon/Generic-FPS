@@ -1,3 +1,4 @@
+import { IS_TOUCH } from '../core/device';
 import { DIFFICULTIES, MATCH, MODES, PARTY_MODES, REWARDS } from '../config';
 import { audio } from '../audio/AudioEngine';
 import { settings } from '../core/Settings';
@@ -204,7 +205,7 @@ export class Menus {
     const center = div('title-center', wrap);
     center.appendChild(logo('big'));
     div('title-tagline', center).textContent = 'Outthink them. Outaim them. Outlast them.';
-    div('title-prompt', wrap).textContent = 'Click or press any key to start';
+    div('title-prompt', wrap).textContent = IS_TOUCH ? 'Tap to start' : 'Click or press any key to start';
     const foot = div('title-footer', wrap);
     foot.innerHTML = `<span>Singleplayer · AI bots · ${MODE_LIST.length} game modes</span><span>v1.2 · Rank Up</span>`;
     wrap.addEventListener('click', () => this.leaveTitle());
@@ -223,18 +224,25 @@ export class Menus {
     const crates = progress.get().crates;
     item('Career', crates > 0 ? `${crates} crate${crates > 1 ? 's' : ''} to open · unlocks, mastery, prestige` : 'Unlocks, weapon mastery, prestige', () => this.show('career'));
     item('How to play', 'Controls and tips', () => this.show('controls'));
-    item('Settings', 'Mouse, field of view, sound, graphics', () => this.openSettings('main'));
+    item('Settings', IS_TOUCH ? 'Look speed, field of view, sound, graphics' : 'Mouse, field of view, sound, graphics', () => this.openSettings('main'));
     // Career and today's challenges, on the right.
     const side = div('main-side', wrap);
     side.append(playerCard(), dailyCard());
     const aim = { both: 'right click or Q', mouse: 'right click', q: 'Q' }[settings.get().aimKey] ?? 'right click';
-    div('main-foot', left).textContent = `Tip: hold ${aim} to aim down sights — bots miss more when you keep moving.`;
+    div('main-foot', left).textContent = IS_TOUCH
+      ? 'Tip: tap Aim to aim down sights — bots miss more when you keep moving.'
+      : `Tip: hold ${aim} to aim down sights — bots miss more when you keep moving.`;
   }
 
   private buildControls(p: HTMLElement): void {
     head(p, 'Field manual', 'How to play');
     const aimKeys = { both: 'Right click / Q', mouse: 'Right click', q: 'Q' }[settings.get().aimKey] ?? 'Right click';
-    const groups: [string, [string, string][]][] = [
+    const groups: [string, [string, string][]][] = IS_TOUCH ? [
+      ['Movement', [['Left side', 'Drag to move'], ['Push to the edge', 'Sprint'], ['Right side', 'Drag to look'], ['Jump', 'Jump (at a ledge: climb)'], ['Crouch', 'Crouch (while sprinting: slide)']]],
+      ['Shooting', [['Fire', 'Shoot (drag to aim too)'], ['Aim', 'Aim / scope (tap on, tap off)'], ['Reload', 'Reload'], ['Swap', 'Next gun']]],
+      ['Gear', [['Katana', 'Slash (hold to block)'], ['Frag', 'Grenade'], ['Knife', 'Throwing knife'], ['Flash', 'Flashbang'], ['Smoke', 'Smoke'], ['Light', 'Flashlight']]],
+      ['Other', [['Scores', 'Scoreboard'], ['Pause', 'Pause'], ['Use', 'Buy, build, repair (some modes)'], ['Squad', 'Squad orders (teams)'], ['Streak', 'Killstreak reward']]],
+    ] : [
       ['Movement', [['W A S D', 'Move'], ['Mouse', 'Look around'], ['Space', 'Jump'], ['Shift', 'Sprint'], ['C', 'Crouch'], ['Shift + C', 'Slide'], ['Space at a ledge', 'Climb up']]],
       ['Shooting', [['Left click', 'Shoot'], [aimKeys, 'Aim / scope'], ['R', 'Reload'], ['1 – 9, 0 / Wheel', 'Switch gun'], ['E', 'Last gun'], ['I', 'Inspect gun']]],
       ['Gear', [['V', 'Katana (hold to block)'], ['G', 'Grenade'], ['T', 'Throwing knife'], ['Z', 'Flashbang'], ['H', 'Smoke'], ['X', 'Killstreak reward']]],
@@ -247,7 +255,7 @@ export class Menus {
       for (const [k, v] of rows) {
         const row = div('control-row', col);
         div('controls-action', row).textContent = v;
-        div('controls-key', row).innerHTML = k.split(' / ').map((x) => `<kbd>${x}</kbd>`).join('');
+        div('controls-key', row).innerHTML = (IS_TOUCH ? [k] : k.split(' / ')).map((x) => `<kbd>${x}</kbd>`).join('');
       }
     }
     const tips = div('tip-cards', p);
@@ -392,8 +400,9 @@ export class Menus {
     };
     item('Resume', 'Back to the fight', () => this.actions.resume(), true);
     item('Restart', 'Same settings, fresh start', () => this.actions.restart());
-    item('Photo mode', 'Freeze the action and fly the camera around', () => this.actions.photo());
-    item('Settings', 'Mouse, aim key, graphics, HUD size, sound', () => this.openSettings('pause'));
+    // (Photo mode flies the camera with the keyboard and mouse.)
+    if (!IS_TOUCH) item('Photo mode', 'Freeze the action and fly the camera around', () => this.actions.photo());
+    item('Settings', IS_TOUCH ? 'Look speed, graphics, HUD size, sound' : 'Mouse, aim key, graphics, HUD size, sound', () => this.openSettings('pause'));
     item('Quit', 'Back to the main menu', () => this.actions.quitToMenu());
   }
 
@@ -407,9 +416,10 @@ export class Menus {
     const s = settings.get();
 
     div('section-title', p).textContent = 'Controls';
-    slider(field(p, 'Mouse sensitivity'), 0.1, 3, 0.05, s.mouseSensitivity, (v) => v.toFixed(2), (v) => settings.set({ mouseSensitivity: v }));
+    if (IS_TOUCH) slider(field(p, 'Look speed', 'How fast dragging on the screen turns you'), 0.2, 3, 0.05, s.touchSensitivity ?? 1, (v) => v.toFixed(2), (v) => settings.set({ touchSensitivity: v }));
+    else slider(field(p, 'Mouse sensitivity'), 0.1, 3, 0.05, s.mouseSensitivity, (v) => v.toFixed(2), (v) => settings.set({ mouseSensitivity: v }));
     slider(field(p, 'Field of view', 'How wide you see'), 60, 110, 1, s.fov, (v) => `${v}°`, (v) => settings.set({ fov: v }));
-    segmented(field(p, 'Aim / scope', 'Hold to aim down sights'), [['both', 'Both'], ['mouse', 'Right mouse'], ['q', 'Q key']], s.aimKey, (v) =>
+    if (!IS_TOUCH) segmented(field(p, 'Aim / scope', 'Hold to aim down sights'), [['both', 'Both'], ['mouse', 'Right mouse'], ['q', 'Q key']], s.aimKey, (v) =>
       settings.set({ aimKey: v as 'both' | 'mouse' | 'q' }),
     );
 

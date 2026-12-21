@@ -1,3 +1,4 @@
+import { IS_TOUCH } from '../core/device';
 import { ChallengeHud } from './ChallengeHud';
 import { RewardsHud } from './RewardsHud';
 import { CONFIG, KILLSTREAKS, TEAMS, WEAPONS, type DamageSource, type WeaponId } from '../config';
@@ -223,9 +224,15 @@ export class Hud {
     this.debugEl = el('div', 'debug', this.root);
 
     // HUD size setting (scales the panels, not the crosshair).
-    const applyScale = () => this.root.style.setProperty('--hud-scale', String(settings.get().hudScale ?? 1));
+    // On phones and tablets the panels also shrink to fit the screen (the HUD is
+    // laid out for a computer screen about 800 pixels tall), leaving room for the touch controls.
+    const applyScale = () => {
+      const fit = IS_TOUCH ? Math.max(0.45, Math.min(1, Math.min(window.innerHeight / 820, window.innerWidth / 1500))) : 1;
+      this.root.style.setProperty('--hud-scale', String((settings.get().hudScale ?? 1) * fit));
+    };
     applyScale();
     settings.onChange(applyScale);
+    if (IS_TOUCH) window.addEventListener('resize', applyScale);
   }
 
   /** Clear everything from the last match. */

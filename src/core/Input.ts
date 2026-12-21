@@ -13,6 +13,14 @@ export class Input {
 
   locked = false;
 
+  /**
+   * Touch controls (phones and tablets): the on-screen stick (x right, y
+   * forward, each -1..1, analog), and whether the Aim button is on.
+   * See ui/TouchControls.ts.
+   */
+  readonly stick = { x: 0, y: 0 };
+  touchAim = false;
+
   constructor(private element: HTMLElement) {
     window.addEventListener('keydown', (e) => {
       if (!this.down.has(e.code)) this.pressed.add(e.code);
@@ -82,6 +90,12 @@ export class Input {
   }
   wasMousePressed(button = 0): boolean {
     return this.mousePressed.has(button);
+  }
+
+  /** Touch controls: add look movement (in mouse pixels). */
+  addLook(dx: number, dy: number): void {
+    this.mouseDX += dx;
+    this.mouseDY += dy;
   }
 
   consumeMouseDelta(): { dx: number; dy: number } {

@@ -1,4 +1,5 @@
 import { CONFIG } from '../config';
+import { IS_TOUCH } from './device';
 
 /** Player-adjustable settings, saved in the browser between sessions. */
 export interface SettingsData {
@@ -17,6 +18,8 @@ export interface SettingsData {
   aimKey: 'both' | 'mouse' | 'q';
   /** Size of the HUD panels (health, ammo, minimap, kill feed...), 0.6 to 1. */
   hudScale: number;
+  /** Phones and tablets: how fast dragging on the screen turns you. */
+  touchSensitivity: number;
   /** low = fastest, high = best looking. */
   quality: 'low' | 'medium' | 'high';
   /** Frame rate: auto (even pacing on fast screens), max, or a cap (see core/FramePacer.ts). */
@@ -30,7 +33,8 @@ const VERSION = 2;
 type Listener = (s: SettingsData) => void;
 
 class SettingsStore {
-  private data: SettingsData = { ...CONFIG.defaultSettings };
+  // Phones and tablets start on Low graphics (smooth, and easier on the battery).
+  private data: SettingsData = { ...CONFIG.defaultSettings, ...(IS_TOUCH ? { quality: 'low' as const } : {}) };
   private listeners: Listener[] = [];
 
   constructor() {

@@ -21,6 +21,8 @@ import { dailyConfig } from '../modes/Daily';
 import { settings } from './Settings';
 import { FramePacer } from './FramePacer';
 import { LoadingScreen } from '../ui/LoadingScreen';
+import { TouchControls } from '../ui/TouchControls';
+import { IS_TOUCH } from './device';
 
 /** Physics runs at a fixed rate so movement feels the same at any frame rate. */
 const PHYSICS_HZ = 120;
@@ -64,6 +66,8 @@ export class Game {
   private _mk = new THREE.Vector3();
   /** Testing aid: lets automated checks play without pointer lock. */
   private forcePlay = false;
+  /** Phones and tablets: on-screen controls instead of the mouse (see core/device.ts). */
+  readonly touch: TouchControls | null = null;
 
   constructor(gameRoot: HTMLElement, uiRoot: HTMLElement) {
     // Edge smoothing is set when the game opens (it can't be changed later), from the Graphics setting.
@@ -108,6 +112,18 @@ export class Game {
     });
     this.menus.show('title');
     this.loading = new LoadingScreen(uiRoot);
+    if (IS_TOUCH) {
+      this.touch = new TouchControls(uiRoot, this.input, () => this.pause());
+      // Switching apps or locking the phone pauses the match.
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) this.pause();
+      });
+      // A "turn your phone sideways" card, shown over a match in portrait.
+      const rotate = document.createElement('div');
+      rotate.className = 'rotate-hint';
+      rotate.innerHTML = '<div class="rotate-phone"></div><div>Turn your phone sideways to play</div>';
+      uiRoot.appendChild(rotate);
+    }
 
     document.addEventListener('pointerlockchange', () => this.onPointerLockChange());
     window.addEventListener('resize', () => this.onResize());
@@ -147,7 +163,8 @@ export class Game {
     if (cfg.mode === 'daily') cfg = dailyConfig(cfg);
     const id = ++this.loadId;
     // Capture the mouse now: browsers only allow it right after a click (like the one on Start).
-    if (!this.forcePlay) this.input.requestLock();
+    if (this.touch) enterFullscreen();
+    else if (!this.forcePlay) this.input.requestLock();
     this.leaveMatch();
     this.setPhoto(false);
     this.match?.dispose();
@@ -173,7 +190,7 @@ export class Game {
     this.clock.getDelta(); // (Don't count the loading time as a game frame.)
     this.pacer.reset(); // (A new map: Auto tries the full frame rate again.)
     this.state = 'paused';
-    if (this.input.locked || this.forcePlay) {
+    if (this.input.locked || this.forcePlay || this.touch) {
       this.state = 'playing';
       this.menus.hide();
     } else {
@@ -223,6 +240,7 @@ export class Game {
     this.hud.reset();
     this.hud.minimap.setMap(this.match.map.def, this.match.map.playBounds);
     this.hud.setVisible(true);
+    this.touch?.setContext({ mode: cfg.mode, teams: !!this.match.mode.teams, killstreaks: !!this.match.killstreaks });
     this.menus.hide();
     // Wait for the mouse to be captured before play begins.
     this.state = 'paused';
@@ -235,10 +253,21 @@ export class Game {
     this.capturePointer();
   }
 
+  /** Touch screens: the Pause button (and leaving the app) opens the pause menu. */
+  pause(): void {
+    if (this.state !== 'playing' || this.forcePlay) return;
+    this.setPhoto(false);
+    this.state = 'paused';
+    this.touch?.releaseAll();
+    this.menus.show('pause');
+  }
+
   /** Capture the mouse; if the browser refuses, show the pause menu again. */
   private capturePointer(): void {
-    if (this.forcePlay) {
+    if (this.forcePlay || this.touch) {
+      if (this.touch) enterFullscreen();
       this.state = 'playing';
+      this.menus.hide();
       return;
     }
     this.input.requestLock();
@@ -356,6 +385,8 @@ export class Game {
     this.viewmodel.setAspect(this.camera.aspect);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.stillDrawn = false; // (Resizing clears the picture.)
+    // Phones: turning to portrait mid-match pauses it (the game asks you to turn back).
+    if (this.touch && window.innerHeight > window.innerWidth && window.innerWidth <= 700) this.pause();
   }
 
   // ---- Main loop ---------------------------------------------------------------
@@ -379,6 +410,7 @@ export class Game {
 
   private frameInner(): void {
     const dt = Math.min(this.clock.getDelta(), MAX_FRAME_DT);
+    this.touch?.setVisible(this.state === 'playing' && !this.photo);
     // Music: the menu theme in menus, match music during a match (building with the
     // fighting, quieter while paused), and silence on the end screen after its stinger.
     const inMatch = !!this.match && (this.state === 'playing' || this.state === 'paused');
@@ -592,6 +624,23 @@ export class Game {
       this.input.endFrame();
       if (m.mode.result) break;
     }
+  }
+}
+
+/**
+ * Phones: go full screen and turn sideways where the browser allows it
+ * (Android; iPhones ignore it). Must be called from a tap.
+ */
+function enterFullscreen(): void {
+  try {
+    const doc = document.documentElement;
+    if (!document.fullscreenElement && doc.requestFullscreen) {
+      doc.requestFullscreen({ navigationUI: 'hide' })
+        .then(() => (screen.orientation as unknown as { lock?: (o: string) => Promise<void> })?.lock?.('landscape').catch(() => {}))
+        .catch(() => {});
+    }
+  } catch {
+    // (Not supported: play in the browser window.)
   }
 }
 
