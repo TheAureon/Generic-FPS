@@ -104,8 +104,8 @@ export class ViewmodelArms {
     const mats: ArmMaterials = (this.mats = {
       sleeve: armMaterial(0x4a5040, SURF.cloth),
       // Tactical gloves: dark fabric, a molded knuckle guard, and grippy palm and finger pads.
-      glove: armMaterial(0x2b2e33, SURF.nylon),
-      guard: armMaterial(0x3d4248, SURF.hard),
+      glove: armMaterial(0x2a2d31, SURF.nylon),
+      guard: armMaterial(0x23262a, SURF.hard),
       pad: armMaterial(0x1c1e21, SURF.rubber),
       strap: armMaterial(0x56584f, SURF.nylon),
     });
@@ -131,7 +131,7 @@ export class ViewmodelArms {
   /** Glove color (from the equipped gloves); the knuckle guard is a lighter shade. */
   setGloveColor(color: string): void {
     (this.mats.glove as THREE.MeshStandardMaterial).color.set(color);
-    (this.mats.guard as THREE.MeshStandardMaterial).color.set(color).lerp(new THREE.Color(0xffffff), 0.12);
+    (this.mats.guard as THREE.MeshStandardMaterial).color.set(color).multiplyScalar(0.6);
   }
 
   setWeapon(id: WeaponId, model: THREE.Object3D): void {
@@ -303,7 +303,7 @@ function makeArm(m: ArmMaterials, side: 1 | -1): THREE.Group {
     place(new RoundedBoxGeometry(w, h, len, 2, radius), x, y, z, mat, rx, ry);
   };
   /** A round piece of sleeve along the arm (radius at the hand end, at the elbow end). */
-  const tube = (rHand: number, rElbow: number, len: number, z: number) => place(new THREE.CylinderGeometry(rElbow, rHand, len, 18, 1), 0, 0, z, m.sleeve, Math.PI / 2);
+  const tube = (rHand: number, rElbow: number, len: number, z: number) => place(sleeveGeometry(rHand, rElbow, len), 0, 0, z, m.sleeve, Math.PI / 2);
   // Back of the hand and palm.
   part(0.05, 0.042, 0.07, 0, 0.004, 0.018, m.glove, 0.012);
   // Molded knuckle guard across the back, and a vent strip behind it.
@@ -330,6 +330,31 @@ function makeArm(m: ArmMaterials, side: 1 | -1): THREE.Group {
   place(new THREE.TorusGeometry(0.043, 0.006, 8, 18), 0, 0, 0.138, m.sleeve);
   tube(0.039, 0.05, 0.56, 0.42);
   return g;
+}
+
+/**
+ * A fabric sleeve: a tube widening toward the elbow, with soft folds and
+ * creases (bunched up near the wrist) instead of a perfectly smooth pipe.
+ */
+function sleeveGeometry(rHand: number, rElbow: number, len: number): THREE.BufferGeometry {
+  const geo = new THREE.CylinderGeometry(rElbow, rHand, len, 28, Math.max(4, Math.round(len * 90)));
+  const pos = geo.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const r = Math.hypot(x, z);
+    if (r < 1e-5) continue;
+    const a = Math.atan2(z, x);
+    const t = (y + len / 2) / len; // 0 at the hand end, 1 at the elbow
+    // Rings of bunched fabric, strongest near the wrist; slanted creases; a slightly flattened shape.
+    const bunch = Math.sin(y * 260 + Math.sin(a * 2) * 1.5) * 0.0022 * (1 - t * 0.7);
+    const crease = Math.sin(a * 5 + y * 40) * 0.0012 + Math.sin(a * 3 - y * 22) * 0.001;
+    const flat = 1 - 0.08 * Math.cos(2 * a);
+    const k = (r * flat + bunch + crease) / r;
+    pos.setX(i, x * k);
+    pos.setZ(i, z * k);
+  }
+  geo.computeVertexNormals();
+  return geo;
 }
 
 /** Arm material: a soldier surface with its own color (the gloves' color changes with cosmetics). */

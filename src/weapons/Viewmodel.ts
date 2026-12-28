@@ -9,6 +9,7 @@ import { CAMOS, GLOVES, type Loadout } from '../core/Cosmetics';
 import { AIM_POSE, BOLT, EJECT_PORT, HIP_ADJUST, HIP_POSE, PUMP, RELOADS, SIGHT_DISTANCE, smoothstep, window01 } from './animations';
 import { KatanaView } from './Katana';
 import { ViewmodelArms } from './ViewmodelArms';
+import { addGunSurface } from '../render/shaders';
 
 /**
  * The gun you see in your hands. It lives in its own little scene with its
@@ -79,8 +80,10 @@ export class Viewmodel {
   visible = true;
   /** No gun in your hands (Blades Only): only the katana shows. */
   gunHidden = false;
-  private hemi = new THREE.HemisphereLight(0xdde8ff, 0x4a4036, 1.4);
-  private sun = new THREE.DirectionalLight(0xfff1dd, 1.6);
+  private hemi = new THREE.HemisphereLight(0xdde8ff, 0x4a4036, 0.8);
+  private sun = new THREE.DirectionalLight(0xfff1dd, 2.4);
+  /** A cool light from behind and to the side, outlining the gun's edges (like a studio rim light). */
+  private rim = new THREE.DirectionalLight(0xcfe0ff, 1.2);
   /** Extra light matching nearby lamps (starts dark). */
   private lampAmbient = new THREE.AmbientLight(0x000000, 1);
 
@@ -92,8 +95,11 @@ export class Viewmodel {
     const sun = this.sun;
     sun.position.set(0.5, 1, 0.3);
     this.scene.add(sun);
+    this.rim.position.set(-0.8, 0.6, -1);
+    this.scene.add(this.rim);
 
     const flashTex = getFlashTexture();
+    const finished = new Set<THREE.Material>();
     for (const id of Object.keys(WEAPONS) as WeaponId[]) {
       const model = createWeaponModel(id);
       model.visible = false;
@@ -106,9 +112,18 @@ export class Viewmodel {
         o.renderOrder = 1;
         const m = o.material as THREE.MeshStandardMaterial;
         const role = paintRole(m, !!model.userData.custom);
-        if (!role) return;
+        if (!role) {
+          // Other built-in parts (brass ammo box, warhead): the same finish, minus camos.
+          if (!model.userData.custom && m instanceof THREE.MeshStandardMaterial && m !== mats.lens && !finished.has(m)) {
+            finished.add(m);
+            addGunSurface(m, m.metalness > 0.3 ? 'metal' : 'dark');
+          }
+          return;
+        }
         if (!own.has(m)) {
-          own.set(m, m.clone());
+          const copy = m.clone();
+          addGunSurface(copy, role);
+          own.set(m, copy);
           paint.push({ mat: own.get(m)!, orig: m, role });
         }
         o.material = own.get(m)!;
@@ -173,7 +188,7 @@ export class Viewmodel {
   initEnvironment(renderer: THREE.WebGLRenderer): void {
     const pmrem = new THREE.PMREMGenerator(renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.6;
+    this.scene.environmentIntensity = 0.9;
     pmrem.dispose();
   }
 
@@ -207,8 +222,9 @@ export class Viewmodel {
   matchLighting(sky: SkyDef): void {
     this.sun.color.set(sky.sunColor);
     // Darker days (and nights) light the gun less too (but never so dark you can't see it).
-    this.sun.intensity = 1.6 * Math.max(0.25, Math.min(1, (sky.sunIntensity ?? 2.4) / 2.4));
-    this.hemi.intensity = 1.4 * Math.max(0.35, Math.min(1, sky.skyLight ?? 1));
+    this.rim.intensity = 1.2 * Math.max(0.3, Math.min(1, (sky.sunIntensity ?? 2.4) / 2.4));
+    this.sun.intensity = 2.4 * Math.max(0.25, Math.min(1, (sky.sunIntensity ?? 2.4) / 2.4));
+    this.hemi.intensity = 0.8 * Math.max(0.35, Math.min(1, sky.skyLight ?? 1));
     this.hemi.color.set(sky.zenith).lerp(new THREE.Color(0xffffff), 0.6);
     this.hemi.groundColor.set(sky.ground ?? 0x4a4036);
   }

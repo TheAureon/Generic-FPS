@@ -324,6 +324,20 @@ The finished models are in `src/assets/models/weapons/`. They're made from the d
 
 **Bots** carry an assault rifle, SMG or LMG (they take turns through the list in `BOTS.weapons`), and each has one grenade per life, which it may lob at you from 9 to 26 m away. Bots that notice a grenade near them run from it; on the easier levels they're slower to notice. Grenade kills earn the **Frag Out** medal.
 
+#### How the guns and arms look
+
+The guns in your hands are built in code, but finished like real parts:
+- every block has softly rounded edges, and the edges are worn a little
+  brighter, so each part catches the light;
+- metal has fine brushed lines, plastic parts a grippy stippled texture,
+  and wood a grain;
+- small real-world parts: triggers and trigger guards, ejection ports, rail
+  teeth, handguard vents, grip serrations, magazine ribs and recoil pads;
+- a studio-style "rim" light from behind outlines the gun.
+
+Your sleeves have fabric folds, bunched up near the gloves. Camos and glove
+colors work as before.
+
 ### Records, map stars and achievements
 
 - **Personal bests**: your best score, kills, streak, longest kill, damage, multikill and accuracy (with 10+ kills) in a single match. Beat one and the match report marks it **New best!**
@@ -422,7 +436,7 @@ Open **Settings** from the main menu or the pause menu. Changes are saved automa
 
   Furniture and objects are real models, not boxes: desks with legs and drawers, office chairs on five-star bases, cubicle panels, monitors, sofas, bookshelves full of books, counters, a vending machine and fridge, café tables and bistro chairs, cars with tinted windows and wheels, lamp posts, planters, park benches, dumpsters, air conditioners; fluted marble columns, statues in different poses, a knot sculpture, framed paintings, display cases with gold treasures, a sarcophagus, an obelisk, a round fountain, leafy hedges and an iron gate; ridge tents, a picnic table, a woodpile, a wood stove, bunk beds, round wooden posts, square and round hay bales, a corrugated silo, fuel tanks, a feed trough and an upturned rowing boat. What you bump into and shoot is still the same simple box underneath.
 
-  The sky is drawn by a small shader: a gradient from the horizon up, the sun with a soft glow, and slowly drifting clouds, with distant factory buildings and smokestacks fading into the haze beyond the walls. The sun in the sky is where the sunlight (and shadows) come from, the light from the sky is tinted like the sky, and on Medium and High metal and armor reflect the sky. Foundry is set in the late afternoon (warm, low sun, long shadows); the menu background is at dusk, with lit windows in the distance. Each map's sky is set in its map file (`sky:` with colors, sun position, cloud cover).
+  The sky is drawn by a small shader: a gradient from the horizon up, the sun with a soft glow, and slowly drifting clouds, with distant factory buildings and smokestacks fading into the haze beyond the walls. The distant buildings have rows of windows and floor ledges (blocks), metal cladding with high windows and loading doors (warehouses), and soot rings (stacks), darker toward the ground; at dusk and night some of their windows are lit. The sun in the sky is where the sunlight (and shadows) come from, the light from the sky is tinted like the sky, and on Medium and High metal and armor reflect the sky. Foundry is set in the late afternoon (warm, low sun, long shadows); the menu background is at dusk, with lit windows in the distance. Each map's sky is set in its map file (`sky:` with colors, sun position, cloud cover).
 
   **Loading screen**: starting a match shows the map, the mode, a progress bar and a tip while the map is built and the graphics card is prepared, so the first seconds of play don't stutter. Opening the game shows a short loading screen too, while the code and models (the guns and the soldier) load.
 

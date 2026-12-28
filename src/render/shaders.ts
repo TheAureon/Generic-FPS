@@ -236,3 +236,70 @@ export function makeCharacterMaterial(kind: 'standard' | 'lambert' = 'standard',
   mat.customProgramCacheKey = () => `character-${mat.type}${surfaces ? '-surf' : ''}`;
   return mat;
 }
+
+/**
+ * First-person gun surfaces, so they read as real finished parts instead of
+ * flat colored blocks (worked out in the shader from each part's own shape,
+ * so no texture coordinates are needed):
+ * - metal: fine brushed lines along the gun, light speckled wear
+ * - dark (polymer): a stippled, grippy texture
+ * - wood: grain along the gun
+ * - every edge is worn a little brighter and smoother (paint rubbed off), which
+ *   catches the light and outlines each part.
+ * Camos and glove colors keep working: this only adds detail on top.
+ */
+export type GunSurface = 'metal' | 'dark' | 'wood';
+const GUN_NOISE = /* glsl */ `
+varying vec3 vGunPos;
+float gunHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float gunNoise(vec3 x) {
+  vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(gunHash(i), gunHash(i + vec3(1,0,0)), f.x), mix(gunHash(i + vec3(0,1,0)), gunHash(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(gunHash(i + vec3(0,0,1)), gunHash(i + vec3(1,0,1)), f.x), mix(gunHash(i + vec3(0,1,1)), gunHash(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+`;
+export function addGunSurface(mat: THREE.MeshStandardMaterial, kind: GunSurface): void {
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    prev?.call(mat, shader, renderer);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGunPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGunPos = position;');
+    const height =
+      kind === 'metal'
+        ? // Brushed: long streaks along the barrel (z), plus a little grain.
+          'gunNoise(vGunPos * vec3(420.0, 420.0, 9.0)) * 0.75 + gunNoise(vGunPos * 260.0) * 0.25'
+        : kind === 'wood'
+          ? // Grain: wavy stripes along the stock.
+            'sin(vGunPos.y * 320.0 + gunNoise(vGunPos * vec3(30.0, 30.0, 5.0)) * 7.0) * 0.5 + 0.5'
+          : // Stippled polymer.
+            'gunNoise(vGunPos * 520.0) * 0.6 + gunNoise(vGunPos * 90.0) * 0.4';
+    const bump = kind === 'metal' ? 0.00012 : kind === 'wood' ? 0.0002 : 0.00018;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${GUN_NOISE}`)
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+{
+  float h = ${height};
+  // Bump from screen-space slopes (works on any shape, no tangents needed).
+  vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition);
+  float dhx = dFdx(h), dhy = dFdy(h);
+  vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx);
+  float det = dot(dpx, r1);
+  vec3 grad = sign(det) * (dhx * r1 + dhy * r2) * ${bump.toFixed(4)};
+  normal = normalize(abs(det) * normal - grad);
+  // Worn edges: where the surface bends sharply (the rounded corners).
+  float edge = clamp(length(fwidth(nonPerturbedNormal)) * 1.2 - 0.3, 0.0, 1.0);
+  float wear = edge * (0.5 + 0.5 * gunNoise(vGunPos * 160.0));
+  // A gentle color variation (worn, handled surfaces are never one flat color).
+  diffuseColor.rgb *= ${kind === 'wood' ? '0.8 + 0.3 * h' : '0.93 + 0.14 * h'};
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.35 + 0.015, wear * ${kind === 'wood' ? '0.3' : '0.45'});
+  roughnessFactor = clamp(roughnessFactor * (0.85 + 0.3 * h) - wear * 0.2, 0.05, 1.0);
+  ${kind === 'metal' ? 'metalnessFactor = clamp(metalnessFactor + wear * 0.35, 0.0, 1.0);' : ''}
+}`,
+      );
+  };
+  mat.customProgramCacheKey = () => `gun-${kind}-${mat.map ? 'map' : 'nomap'}`;
+  mat.needsUpdate = true;
+}

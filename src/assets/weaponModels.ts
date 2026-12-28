@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { WeaponId } from '../config';
 import { customWeaponModel } from './customModels';
 import { mergeMeshes } from './mergeMeshes';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 /**
  * Low-poly gun models built from boxes and cylinders.
@@ -14,21 +15,24 @@ import { mergeMeshes } from './mergeMeshes';
 
 /** The built-in guns' materials (the first-person view paints copies of metal/dark/wood with camos). */
 export const mats = {
-  metal: new THREE.MeshStandardMaterial({ color: 0x4a5058, metalness: 0.55, roughness: 0.38 }),
-  dark: new THREE.MeshStandardMaterial({ color: 0x2a2c30, metalness: 0.15, roughness: 0.6 }),
+  metal: new THREE.MeshStandardMaterial({ color: 0x555b63, metalness: 0.75, roughness: 0.3 }),
+  dark: new THREE.MeshStandardMaterial({ color: 0x26282b, metalness: 0.2, roughness: 0.48 }),
   wood: new THREE.MeshStandardMaterial({ color: 0x7a4e28, metalness: 0, roughness: 0.7 }),
   accent: new THREE.MeshStandardMaterial({ color: 0x8a6a2a, metalness: 0.5, roughness: 0.5 }),
   lens: new THREE.MeshStandardMaterial({ color: 0x223355, metalness: 0.9, roughness: 0.1, emissive: 0x0a1428 }),
 };
 
+/** A block with softly rounded edges (they catch the light, so parts read as machined, not as boxes). */
 function box(w: number, h: number, d: number, m: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  const r = Math.min(Math.min(w, h, d) * 0.22, 0.007);
+  const geo = r > 0.0012 ? new RoundedBoxGeometry(w, h, d, 2, r) : new THREE.BoxGeometry(w, h, d);
+  const mesh = new THREE.Mesh(geo, m);
   mesh.position.set(x, y, z);
   return mesh;
 }
 
 /** Cylinder lying along Z. */
-function tube(r: number, len: number, m: THREE.Material, x = 0, y = 0, z = 0, sides = 10): THREE.Mesh {
+function tube(r: number, len: number, m: THREE.Material, x = 0, y = 0, z = 0, sides = 18): THREE.Mesh {
   const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, sides), m);
   mesh.rotation.x = Math.PI / 2;
   mesh.position.set(x, y, z);
@@ -50,6 +54,26 @@ function muzzle(z: number, y = 0): THREE.Object3D {
   return o;
 }
 
+/** Trigger guard (a thin loop under the gun) and the trigger inside it. */
+function trigger(g: THREE.Group, y: number, z: number, len = 0.06): void {
+  g.add(
+    box(0.006, 0.005, len, mats.metal, 0, y - 0.028, z), // bottom of the guard
+    box(0.006, 0.03, 0.005, mats.metal, 0, y - 0.014, z - len / 2), // front of the guard
+    box(0.005, 0.022, 0.007, mats.metal, 0, y - 0.012, z - len * 0.1), // trigger
+  );
+}
+
+/** Teeth along a top rail (Picatinny style). */
+function railTeeth(g: THREE.Group, y: number, z0: number, z1: number, w = 0.016): void {
+  for (let z = z0; z <= z1; z += 0.012) g.add(box(w, 0.004, 0.006, mats.dark, 0, y, z));
+}
+
+/** Rows of slots in a handguard (one row each side). */
+function vents(g: THREE.Group, halfW: number, y: number, z0: number, n: number, gap = 0.04): void {
+  for (let i = 0; i < n; i++)
+    for (const side of [-1, 1]) g.add(box(0.003, 0.012, 0.026, mats.metal, side * halfW, y, z0 - i * gap));
+}
+
 const builders: Record<WeaponId, () => THREE.Group> = {
   pistol: () => {
     const g = new THREE.Group();
@@ -60,12 +84,18 @@ const builders: Record<WeaponId, () => THREE.Group> = {
       box(0.034, 0.038, 0.19, mats.metal, 0, 0.03, -0.03), // slide
       box(0.006, 0.01, 0.006, mats.dark, 0, 0.053, -0.115), // front sight
       box(0.016, 0.01, 0.006, mats.dark, 0, 0.053, 0.055), // rear sight
+      box(0.0025, 0.016, 0.034, mats.dark, 0.0175, 0.036, -0.03), // ejection port
     );
+    // Grip serrations at the back of the slide.
+    for (let i = 0; i < 5; i++) for (const side of [-1, 1]) slide.add(box(0.002, 0.026, 0.003, mats.dark, side * 0.0175, 0.028, 0.035 + i * 0.008));
     g.add(
       slide,
       box(0.03, 0.025, 0.15, mats.dark, 0, 0.002, -0.015), // frame
       tube(0.008, 0.03, mats.metal, 0, 0.03, -0.13), // barrel tip
+      box(0.012, 0.014, 0.01, mats.metal, 0, 0.045, 0.062), // hammer
+      box(0.032, 0.008, 0.05, mats.dark, 0, -0.008, -0.07), // accessory rail
     );
+    trigger(g, 0.004, 0.0, 0.05);
     const grip = box(0.03, 0.1, 0.048, mats.dark, 0, -0.045, 0.04);
     grip.rotation.x = -0.25;
     // Magazine base sticking out of the grip (comes out when reloading).
@@ -89,10 +119,22 @@ const builders: Record<WeaponId, () => THREE.Group> = {
       box(0.008, 0.024, 0.012, mats.metal, 0.011, 0.077, 0.05),
       box(0.012, 0.012, 0.03, mats.metal, 0, 0.034, -0.32), // front sight base
       box(0.004, 0.038, 0.004, mats.dark, 0, 0.0585, -0.32), // front sight post
+      box(0.003, 0.024, 0.07, mats.dark, 0.0245, 0.012, 0.01), // ejection port
+      box(0.006, 0.012, 0.03, mats.metal, 0.027, 0.0, 0.07), // forward assist
+      box(0.03, 0.012, 0.03, mats.dark, 0, 0.04, 0.16), // charging handle
+      box(0.052, 0.05, 0.03, mats.metal, 0, -0.002, -0.155), // handguard end cap
+      box(0.044, 0.075, 0.02, mats.dark, 0, -0.012, 0.385), // rubber butt pad
+      box(0.008, 0.02, 0.02, mats.metal, -0.022, -0.035, 0.32), // sling loop
+      box(0.05, 0.02, 0.06, mats.metal, 0, -0.04, -0.06), // magazine well
     );
+    railTeeth(g, 0.067, -0.1, 0.06);
+    vents(g, 0.0285, 0.004, -0.2, 4);
+    trigger(g, -0.035, 0.04, 0.065);
     const mag = box(0.03, 0.13, 0.055, mats.dark, 0, -0.09, -0.06);
     mag.rotation.x = 0.25;
     mag.name = 'mag';
+    // Ribs along the magazine's sides.
+    for (const side of [-1, 1]) mag.add(box(0.002, 0.11, 0.008, mats.dark, side * 0.0155, -0.005, 0.0));
     const grip = box(0.03, 0.09, 0.045, mats.dark, 0, -0.07, 0.09);
     grip.rotation.x = -0.3;
     g.add(mag, grip, muzzle(-0.58, 0.005));
@@ -106,9 +148,16 @@ const builders: Record<WeaponId, () => THREE.Group> = {
       tube(0.013, 0.4, mats.metal, 0, -0.022, -0.31), // magazine tube
       box(0.045, 0.075, 0.28, mats.wood, 0, -0.02, 0.24), // stock
       box(0.008, 0.012, 0.008, mats.accent, 0, 0.033, -0.6), // bead sight
+      box(0.003, 0.03, 0.08, mats.dark, 0.0255, 0.008, 0.0), // loading port
+      box(0.012, 0.006, 0.2, mats.dark, 0, 0.036, -0.02), // vent rib on top
+      box(0.046, 0.08, 0.018, mats.dark, 0, -0.02, 0.385), // recoil pad
+      tube(0.018, 0.01, mats.metal, 0, -0.022, -0.512), // magazine cap
     );
+    trigger(g, -0.032, 0.05, 0.06);
     const pump = box(0.05, 0.05, 0.16, mats.wood, 0, -0.022, -0.3); // slides back after each shot
     pump.name = 'pump';
+    // Grip grooves on the pump.
+    for (let i = 0; i < 6; i++) for (const side of [-1, 1]) pump.add(box(0.003, 0.03, 0.006, mats.dark, side * 0.025, 0, -0.06 + i * 0.024));
     const grip = box(0.032, 0.08, 0.05, mats.wood, 0, -0.065, 0.1);
     grip.rotation.x = -0.35;
     g.add(pump, grip, muzzle(-0.62, 0.012));
@@ -127,7 +176,13 @@ const builders: Record<WeaponId, () => THREE.Group> = {
       tube(0.03, 0.04, mats.dark, 0, 0.085, 0.13), // scope eyepiece
       box(0.015, 0.04, 0.015, mats.metal, 0, 0.05, -0.08), // scope mount
       box(0.015, 0.04, 0.015, mats.metal, 0, 0.05, 0.06), // scope mount
+      tube(0.03, 0.012, mats.metal, 0, 0.085, -0.08), // scope rings
+      tube(0.03, 0.012, mats.metal, 0, 0.085, 0.06),
+      box(0.014, 0.02, 0.02, mats.metal, 0, 0.118, -0.02), // elevation turret
+      box(0.02, 0.014, 0.02, mats.metal, 0.034, 0.085, -0.02), // windage turret
+      box(0.046, 0.075, 0.018, mats.dark, 0, -0.025, 0.487), // recoil pad
     );
+    trigger(g, -0.03, 0.08, 0.06);
     // Bolt: turns up, slides back and forward again after each shot.
     // Its pivot is on the bore line, so turning it swings the handle up.
     const bolt = new THREE.Group();
@@ -166,7 +221,11 @@ const builders: Record<WeaponId, () => THREE.Group> = {
       box(0.012, 0.014, 0.02, mats.metal, 0, 0.03, -0.21),
       box(0.004, 0.026, 0.004, mats.dark, 0, 0.047, -0.21),
       box(0.008, 0.012, 0.03, mats.metal, 0.025, 0.012, -0.04), // charging handle
+      box(0.003, 0.02, 0.05, mats.dark, 0.0225, 0.008, 0.02), // ejection port
     );
+    railTeeth(g, 0.044, -0.11, 0.03, 0.014);
+    vents(g, 0.0205, 0.0, -0.15, 3, 0.03);
+    trigger(g, -0.03, 0.03, 0.05);
     const mag = box(0.026, 0.15, 0.034, mats.dark, 0, -0.1, -0.06);
     mag.rotation.x = 0.1;
     mag.name = 'mag';
