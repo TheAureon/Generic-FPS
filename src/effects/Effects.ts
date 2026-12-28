@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getFlashTexture, getHoleTexture, getSmokeTexture } from '../assets/textures';
+import { getDotTexture, getFlashTexture, getHoleTexture, getSmokeTexture } from '../assets/textures';
 import { currentQuality } from '../render/quality';
 
 /**
@@ -82,7 +82,7 @@ export class Effects {
     pGeo.setAttribute('color', new THREE.BufferAttribute(this.pCol, 3).setUsage(THREE.DynamicDrawUsage));
     this.points = new THREE.Points(
       pGeo,
-      new THREE.PointsMaterial({ size: 0.06, vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true }),
+      new THREE.PointsMaterial({ size: 0.07, map: getDotTexture(), alphaTest: 0.02, vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true }),
     );
     this.points.frustumCulled = false;
     for (let i = 0; i < MAX_PARTICLES; i++) this.pPos[i * 3 + 1] = -9999;
