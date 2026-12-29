@@ -122,8 +122,7 @@ export class Viewmodel {
         }
         if (!own.has(m)) {
           const copy = m.clone();
-          // Detailed models bring their own surface textures; the simple ones get a finish.
-          if (!m.normalMap) addGunSurface(copy, role);
+          addGunSurface(copy, role);
           own.set(m, copy);
           paint.push({ mat: own.get(m)!, orig: m, role });
         }
@@ -473,7 +472,7 @@ type PaintRole = 'metal' | 'dark' | 'wood';
 /**
  * Which camo role a gun material has: the built-in guns' shared metal/dark/
  * wood materials, or a custom model's materials named 'metal:…', 'dark:…' or
- * 'wood:…' (see scripts/bake-real-weapons.page.js). Anything else keeps its look.
+ * 'wood:…' (see scripts/bake-weapons.mjs). Anything else keeps its look.
  */
 function paintRole(m: THREE.Material, custom: boolean): PaintRole | null {
   if (!(m instanceof THREE.MeshStandardMaterial)) return null;
