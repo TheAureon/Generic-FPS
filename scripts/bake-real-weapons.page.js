@@ -2,11 +2,15 @@
  * The browser half of scripts/bake-real-weapons.mjs (it runs in a page so it
  * can read and re-save the guns' textures). See that file.
  *
- * All positions below are in the SOURCE model's coordinates, in meters (the
- * sources already point their barrel down -Z with +Y up).
+ * Positions below are in meters. For guns with `length`, they're in the
+ * "fitted" model: turned so the barrel points down -Z with +Y up, scaled to
+ * that length, centered left-right, with its lowest point at y = 0 and its
+ * back end at z = 0 (so the muzzle is near z = -length). For the others, in
+ * the source model's own coordinates (those already point down -Z, +Y up).
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -27,6 +31,10 @@ const inBox = (min, max) => (c) => c.x >= min[0] && c.x <= max[0] && c.y >= min[
  * - markers: muzzle, eject, and where the hands go
  * - hand: where the right hand ends up in the game (as with the old guns)
  * - scale: size (1 = the model's real size); tint: darkens the color
+ * - turn / roll: degrees around the up axis / the barrel, to point the model
+ *   the right way; length: its length in meters (see above)
+ * - remove: pieces to leave out (a box test on their centers)
+ * Parts can also be picked by mesh name (`mesh`).
  */
 const GUNS = {
   pistol: {
@@ -126,6 +134,112 @@ const GUNS = {
     },
     hand: v(0, -0.085, 0.12),
   },
+  revolver: {
+    // The file lies on its side, barrel sideways.
+    turn: -90,
+    roll: 90,
+    length: 0.36,
+    tint: 0.55,
+    mats: { M_Gun_01: 'metal' },
+    parts: { mag: { pick: inBox([-0.0338, 0.0956, -0.18], [0.0338, 0.1462, -0.1237]), pivot: v(0, 0.1215, -0.153) } },
+    // Just over the top strap, so the front sight shows at the end of the barrel.
+    rear: v(0, 0.168, -0.0844),
+    front: v(0, 0.168, -0.3431),
+    eye: 0.34,
+    markers: {
+      muzzle: v(0, 0.135, -0.3623),
+      eject: v(0.0225, 0.1215, -0.153),
+      grip_right: v(0, 0.0506, -0.0338),
+      grip_left: v(-0.0281, 0.0338, -0.0225),
+      grip_reload: v(0, 0.1215, -0.153),
+    },
+    hand: v(0, -0.06, 0.065),
+  },
+  crossbow: {
+    // A rigged model: frozen in its saved pose, with the bolt loaded.
+    turn: 90,
+    length: 0.8,
+    mats: { DefaultMaterial: 'dark' },
+    parts: { mag: { mesh: 'Object_7', pivot: v(0, 0.145, -0.45) } },
+    // Through the scope.
+    rear: v(0, 0.191, -0.19),
+    front: v(0, 0.191, -0.36),
+    eye: 0.22,
+    markers: {
+      muzzle: v(0, 0.145, -0.76),
+      eject: v(0.02, 0.135, -0.3),
+      grip_right: v(0, 0.065, -0.28),
+      grip_left: v(0, 0.075, -0.5),
+      grip_reload: v(0, 0.145, -0.45),
+    },
+    hand: v(0, -0.085, 0.115),
+  },
+  minigun: {
+    turn: 90,
+    length: 0.85,
+    mats: { initialShadingGroup: 'dark' },
+    parts: {
+      // The six barrels and their clamps spin around the middle.
+      spin: { pick: inBox([-0.06, 0.02, -0.9], [0.06, 0.14, -0.45]), pivot: v(0, 0.081, -0.55) },
+      // The box on its left side comes off to reload.
+      mag: { pick: inBox([-0.09, 0.0, -0.25], [-0.05, 0.05, -0.17]), pivot: v(-0.072, 0.025, -0.207) },
+    },
+    // Just over the top handle, so you look along the gun.
+    rear: v(0, 0.205, -0.072),
+    front: v(0, 0.205, -0.374),
+    eye: 0.32,
+    markers: {
+      muzzle: v(0, 0.081, -0.85),
+      eject: v(0.07, 0.06, -0.2),
+      // The handle on top at the back, and the carry handle.
+      grip_right: v(0, 0.165, -0.057),
+      grip_left: v(-0.06, 0.03, -0.3),
+      grip_reload: v(-0.072, 0.025, -0.207),
+    },
+    hand: v(0, 0.084, 0.14),
+  },
+  lmg: {
+    turn: -90,
+    length: 1.05,
+    mats: { None: 'dark' },
+    tint: 0.75,
+    parts: {
+      // The ammo box on the left, with the belt going in.
+      mag: { pick: inBox([-0.135, 0.09, -0.41], [-0.012, 0.18, -0.31]), pivot: v(-0.078, 0.11, -0.36) },
+      // The feed cover on top, hinged at its front edge.
+      cover: { pick: inBox([-0.012, 0.19, -0.4], [0.012, 0.205, -0.09]), pivot: v(0, 0.205, -0.392) },
+    },
+    rear: v(0, 0.252, -0.425),
+    front: v(0, 0.252, -0.921),
+    eye: 0.3,
+    markers: {
+      muzzle: v(0, 0.172, -1.05),
+      eject: v(0.025, 0.17, -0.3),
+      grip_right: v(0, 0.07, -0.33),
+      grip_left: v(0, 0.11, -0.6),
+      grip_reload: v(-0.078, 0.11, -0.36),
+      grip_cover: v(0, 0.21, -0.15),
+    },
+    hand: v(0, -0.085, 0.11),
+  },
+  rocket: {
+    turn: -90,
+    length: 1.2,
+    mats: { Material__26: 'metal' },
+    // The warhead sticking out the front is the "magazine": a new one goes in to reload.
+    parts: { mag: { pick: inBox([-0.04, 0.13, -1.25], [0.04, 0.17, -0.86]), pivot: v(0, 0.152, -0.75) } },
+    rear: v(0, 0.233, -0.556),
+    front: v(0, 0.234, -0.85),
+    eye: 0.25,
+    markers: {
+      muzzle: v(0, 0.152, -1.15),
+      eject: v(0.03, 0.15, -0.3),
+      grip_right: v(0, 0.07, -0.7),
+      grip_left: v(0, 0.11, -0.82),
+      grip_reload: v(0, 0.152, -1.0),
+    },
+    hand: v(0, -0.07, 0.09),
+  },
 };
 
 /** How big one camo tile is on the gun (meters). */
@@ -218,10 +332,52 @@ function shrink(tex, size, alpha) {
 }
 
 const loader = new GLTFLoader();
+loader.setMeshoptDecoder(MeshoptDecoder);
+
+/**
+ * A mesh's shape as plain numbers, in model coordinates: packed (quantized)
+ * attributes unpacked, and a rigged mesh frozen in the pose it was saved in.
+ */
+function plainGeometry(o) {
+  const geo = new THREE.BufferGeometry();
+  for (const [name, at] of Object.entries(o.geometry.attributes)) {
+    const f = new Float32Array(at.count * at.itemSize);
+    for (let i = 0; i < at.count; i++) for (let c = 0; c < at.itemSize; c++) f[i * at.itemSize + c] = at.getComponent(i, c);
+    geo.setAttribute(name, new THREE.BufferAttribute(f, at.itemSize));
+  }
+  geo.setIndex(o.geometry.index ? [...o.geometry.index.array] : [...Array(geo.attributes.position.count).keys()]);
+  if (o.isSkinnedMesh) {
+    // Pose every point with its bones (applyBoneTransform reads the skin weights from the mesh's own geometry).
+    const pos = geo.attributes.position;
+    const p = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      o.applyBoneTransform(i, p.fromBufferAttribute(pos, i));
+      pos.setXYZ(i, p.x, p.y, p.z);
+    }
+    geo.deleteAttribute('skinIndex');
+    geo.deleteAttribute('skinWeight');
+    geo.computeVertexNormals();
+  }
+  if (!geo.attributes.normal) geo.computeVertexNormals();
+  return geo.applyMatrix4(o.matrixWorld);
+}
 
 async function bake(id, cfg) {
   const gltf = await loader.loadAsync(`/file${self.SRC}/${id}.glb`);
   gltf.scene.updateMatrixWorld(true);
+  const meshes = [];
+  gltf.scene.traverse((o) => {
+    if (o.isMesh) meshes.push({ o, geo: plainGeometry(o) });
+  });
+  if (cfg.length) {
+    // Into the fitted model (see the top of this file).
+    const fit = new THREE.Matrix4().makeRotationZ(THREE.MathUtils.degToRad(cfg.roll ?? 0)).multiply(new THREE.Matrix4().makeRotationY(THREE.MathUtils.degToRad(cfg.turn ?? 0)));
+    const box = new THREE.Box3();
+    for (const m of meshes) box.union(new THREE.Box3().setFromBufferAttribute(m.geo.applyMatrix4(fit).attributes.position));
+    const s = cfg.length / (box.max.z - box.min.z);
+    const place = new THREE.Matrix4().makeTranslation(-((box.min.x + box.max.x) / 2) * s, -box.min.y * s, -box.max.z * s).multiply(new THREE.Matrix4().makeScale(s, s, s));
+    for (const m of meshes) m.geo.applyMatrix4(place);
+  }
 
   // Tilt so the sights are level, then move so the right hand lands on cfg.hand.
   const pitch = Math.atan2(cfg.rear.y - cfg.front.y, cfg.rear.z - cfg.front.z);
@@ -251,6 +407,10 @@ async function bake(id, cfg) {
       if (src.metalnessMap) m.metalnessMap = src.metalnessMap === src.roughnessMap ? m.roughnessMap : shrink(src.metalnessMap, TINY);
     }
     if (src.aoMap) m.aoMap = shrink(src.aoMap, TINY);
+    if (src.emissiveMap) {
+      m.emissiveMap = shrink(src.emissiveMap, TINY);
+      m.emissive.copy(src.emissive);
+    }
     if (role === 'glass') {
       m.transparent = true;
       m.opacity = 0.22;
@@ -277,24 +437,20 @@ async function bake(id, cfg) {
     if (!b.has(mat)) b.set(mat, []);
     b.get(mat).push(geo);
   };
-  let meshes = 0;
-  gltf.scene.traverse((o) => {
-    if (!o.isMesh) return;
-    meshes++;
-    const geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
-    if (!geo.index) geo.setIndex([...Array(geo.attributes.position.count).keys()]);
+  for (const { o, geo } of meshes) {
     const mat = material(o.material);
     const byPart = new Map();
     for (const piece of pieces(geo)) {
+      if (cfg.remove?.(piece.center)) continue;
       let part = 'body';
       for (const [name, p] of Object.entries(cfg.parts ?? {})) {
-        if ((p.mat && p.mat === o.material.name) || (p.pick && p.pick(piece.center))) part = name;
+        if ((p.mat && p.mat === o.material.name) || (p.mesh && p.mesh === o.name) || (p.pick && p.pick(piece.center))) part = name;
       }
       if (!byPart.has(part)) byPart.set(part, []);
       byPart.get(part).push(...piece.tris);
     }
     for (const [part, tris] of byPart) add(part, mat, subset(geo, tris).applyMatrix4(xf));
-  });
+  }
   const plain = new Map();
   for (const [part, role, center, size, tilt] of cfg.extra ?? []) {
     if (!plain.has(role)) plain.set(role, new THREE.MeshStandardMaterial({ name: `${role}:added`, color: 0x2a2b2e, roughness: 0.55, metalness: 0.3 }));
@@ -359,7 +515,7 @@ async function bake(id, cfg) {
   const size = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3());
   return {
     base64: btoa(bin),
-    info: `${id}: ${meshes} meshes, parts ${JSON.stringify(Object.fromEntries(Object.entries(counts).map(([k, n]) => [k, Math.round(n)])))}, ${size.x.toFixed(2)} × ${size.y.toFixed(2)} × ${size.z.toFixed(2)} m, sights tilted ${THREE.MathUtils.radToDeg(pitch).toFixed(2)}°, ${bytes.length} bytes`,
+    info: `${id}: ${meshes.length} meshes, parts ${JSON.stringify(Object.fromEntries(Object.entries(counts).map(([k, n]) => [k, Math.round(n)])))}, ${size.x.toFixed(2)} × ${size.y.toFixed(2)} × ${size.z.toFixed(2)} m, sights tilted ${THREE.MathUtils.radToDeg(pitch).toFixed(2)}°, ${bytes.length} bytes`,
   };
 }
 

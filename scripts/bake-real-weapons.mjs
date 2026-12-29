@@ -21,10 +21,9 @@
  * It runs in a headless browser (it needs to read the textures), so it needs
  * Playwright with Chromium: `npx playwright install chromium` once, then
  *
- *   node scripts/bake-real-weapons.mjs            (all five)
+ *   node scripts/bake-real-weapons.mjs            (all ten)
  *   node scripts/bake-real-weapons.mjs rifle smg  (just these)
  *
- * The LMG keeps its own model, made by scripts/build-lmg.mjs.
  */
 import fs from 'node:fs';
 import path from 'node:path';

@@ -14,12 +14,14 @@ Put one `.glb` file per gun in `weapons/`, named after the gun:
 | `weapons/sniper.glb` | Sniper Rifle |
 | `weapons/smg.glb` | SMG |
 | `weapons/lmg.glb` | LMG |
+| `weapons/revolver.glb` | Revolver |
+| `weapons/crossbow.glb` | Crossbow |
+| `weapons/minigun.glb` | Minigun |
+| `weapons/rocket.glb` | Rocket Launcher |
 
 A gun without a file keeps its built-in model, so you can add them one at a time. The model is used both in your hands and in the bots' hands.
 
-The Pistol, Assault Rifle, Shotgun, SMG and Sniper Rifle in `weapons/` are made by `scripts/bake-real-weapons.mjs` from detailed, textured models (in `scripts/weapon-sources/real/`, credits in the main README): it tilts and places them, cuts out the moving parts, adds the markers below, names the materials for camos, shrinks the textures and packs the shapes with meshopt compression. Each gun's settings are at the top of `scripts/bake-real-weapons.page.js`; run `node scripts/bake-real-weapons.mjs` to remake them (it needs Playwright).
-
-The LMG in `weapons/` is built from simple shapes by `scripts/build-lmg.mjs`.
+All ten guns in `weapons/` are made by `scripts/bake-real-weapons.mjs` from detailed, textured models (in `scripts/weapon-sources/real/`, credits in the main README): it tilts and places them, cuts out the moving parts, adds the markers below, names the materials for camos, shrinks the textures and packs the shapes with meshopt compression. Each gun's settings are at the top of `scripts/bake-real-weapons.page.js`; run `node scripts/bake-real-weapons.mjs` to remake them (it needs Playwright).
 
 ### Preparing a model (e.g. in Blender)
 
