@@ -361,8 +361,29 @@ root.userData.skeleton = {
 };
 
 const glb = await new GLTFExporter().parseAsync(scene, { binary: true });
-fs.writeFileSync(OUT, Buffer.from(glb));
-console.log(`soldier.glb: ${totalVerts} points, ${totalTris} triangles, ${(glb.byteLength / 1024).toFixed(0)} KB`);
+fs.writeFileSync(OUT, await pack(new Uint8Array(glb)));
+console.log(`soldier.glb: ${totalVerts} points, ${totalTris} triangles, ${(fs.statSync(OUT).size / 1024).toFixed(0)} KB (${(glb.byteLength / 1024).toFixed(0)} KB before packing)`);
+
+/**
+ * Packs the file small (meshopt compression; the game unpacks it when
+ * loading). Positions stay exact; normals and skin weights are stored as
+ * small whole numbers, which the game turns back into plain numbers.
+ */
+async function pack(bytes) {
+  const { WebIO } = await import('@gltf-transform/core');
+  const { ALL_EXTENSIONS, EXTMeshoptCompression, KHRMeshQuantization } = await import('@gltf-transform/extensions');
+  const { reorder, quantize } = await import('@gltf-transform/functions');
+  const { MeshoptEncoder, MeshoptDecoder } = await import('meshoptimizer');
+  await MeshoptEncoder.ready;
+  await MeshoptDecoder.ready;
+  const io = new WebIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
+  const doc = await io.readBinary(bytes);
+  doc.setLogger({ debug() {}, info() {}, warn: console.warn, error: console.error });
+  await doc.transform(reorder({ encoder: MeshoptEncoder }), quantize({ pattern: /^(NORMAL|TEXCOORD_\d|WEIGHTS_\d|COLOR_\d)$/ }));
+  doc.createExtension(KHRMeshQuantization).setRequired(true);
+  doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.FILTER });
+  return io.writeBinary(doc);
+}
 console.log('parts', JSON.stringify(counts));
 console.log('bounds', JSON.stringify(bounds));
 console.log('joints', JSON.stringify(Object.fromEntries(BONES.map((b) => [b, rest[b].toArray().map((v) => +v.toFixed(3))]))));

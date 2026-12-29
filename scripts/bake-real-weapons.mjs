@@ -14,8 +14,9 @@
  * - textures re-saved smaller (1024 px for the main color maps, 512 px for
  *   the bump maps, 256 px for the rest), so the game stays a reasonable
  *   download;
- * - the shapes packed with meshopt compression (needs internet the first
- *   time, to fetch the glTF-Transform tool with npx).
+ * - about half the triangles dropped where it doesn't show, textures saved
+ *   as WebP, and the shapes packed with meshopt compression (needs internet
+ *   the first time, to fetch the glTF-Transform tool with npx).
  *
  * The settings for each gun are at the top of bake-real-weapons.page.js.
  * It runs in a headless browser (it needs to read the textures), so it needs
@@ -79,7 +80,12 @@ fs.mkdirSync(OUT, { recursive: true });
 for (const [id, r] of Object.entries(results)) {
   const file = path.join(OUT, `${id}.glb`);
   fs.writeFileSync(file, Buffer.from(r.base64, 'base64'));
-  // Pack the shapes tightly (meshopt compression; the game unpacks it when loading).
-  execFileSync('npx', ['-y', '@gltf-transform/cli@4', 'meshopt', file, file], { stdio: 'ignore' });
+  // Make the file small: drop about half the triangles where you can't see the
+  // difference (within half a millimeter), save the textures as WebP, then pack
+  // the shapes tightly (meshopt compression; the game unpacks it when loading).
+  const tool = (...args) => execFileSync('npx', ['-y', '@gltf-transform/cli@4', ...args], { stdio: 'ignore' });
+  tool('simplify', file, file, '--ratio', '0.5', '--error', '0.0005');
+  tool('webp', file, file, '--quality', '82');
+  tool('meshopt', file, file);
   console.log(`${r.info} → ${fs.statSync(file).size} bytes packed`);
 }

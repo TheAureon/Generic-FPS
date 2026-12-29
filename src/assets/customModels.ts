@@ -40,6 +40,20 @@ export function customSoldier(): SoldierModel | null {
 /** The game's bone order (the same as in characterModel.ts). */
 const BONE_ORDER = ['hips', 'lThigh', 'lKnee', 'rThigh', 'rKnee', 'spine', 'neck', 'lShoulder', 'lElbow', 'rShoulder', 'rElbow', 'gunMount'];
 
+/**
+ * The file packs normals and skin weights into small whole numbers; the game
+ * reads them as plain numbers (bone numbers stay as they are).
+ */
+function plainNumbers(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  for (const [name, at] of Object.entries(geo.attributes)) {
+    if (name === 'skinIndex' || at.array instanceof Float32Array) continue;
+    const f = new Float32Array(at.count * at.itemSize);
+    for (let i = 0; i < at.count; i++) for (let c = 0; c < at.itemSize; c++) f[i * at.itemSize + c] = at.getComponent(i, c);
+    geo.setAttribute(name, new THREE.BufferAttribute(f, at.itemSize));
+  }
+  return geo;
+}
+
 function readSoldier(scene: THREE.Object3D): SoldierModel {
   scene.updateMatrixWorld(true);
   const joints: Record<string, THREE.Vector3> = {};
@@ -53,7 +67,7 @@ function readSoldier(scene: THREE.Object3D): SoldierModel {
     if (o.userData.skeleton) lengths = o.userData.skeleton;
     if (!(o as THREE.SkinnedMesh).isSkinnedMesh) return;
     const mesh = o as THREE.SkinnedMesh;
-    const geo = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+    const geo = plainNumbers(mesh.geometry.clone()).applyMatrix4(mesh.matrixWorld);
     // The file's bone numbers → the game's.
     const map = mesh.skeleton.bones.map((b) => BONE_ORDER.indexOf(b.name));
     if (map.some((i) => i < 0)) throw new Error('The soldier model has a bone the game doesn\'t know.');
