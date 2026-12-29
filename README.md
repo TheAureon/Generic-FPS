@@ -312,27 +312,29 @@ Rewards never hurt you or your teammates. Kills they make don't count toward you
 
 #### Gun models
 
-Every gun is a low-poly 3D model. The pistol, assault rifle, shotgun, sniper rifle and SMG are downloaded models that came as one solid piece each, so they were cut up to animate. The LMG was built for this game from a reference picture (a belt-fed machine gun with a stock of two rods, a green ammo box and a belt of rounds running into its side):
+The pistol, assault rifle, shotgun, sniper rifle and SMG are detailed, textured 3D models (free CC0 models, see [Credits](#credits)), cut up so their parts animate. The LMG is a low-poly model built for this game from a reference picture (a belt-fed machine gun with a stock of two rods, a green ammo box and a belt of rounds running into its side). The revolver, crossbow, minigun and rocket launcher are built in code. What they do:
 
 - **Magazines** come out and go back in with your left hand when you reload (the pistol's grip had no separate magazine, so one was added inside it, with a base plate showing underneath).
 - The **pistol slide** racks back at the end of a reload, the **shotgun pump** slides back and forward after each shot, and the **sniper bolt** turns up, slides back and forward again.
 - **LMG reload**: your left hand flips the feed cover up, pulls the ammo box off, hangs a full one on, and slams the cover shut.
-- **Aiming** lines up each gun's real sights: the pistol's rear notch and front post (the solid rear sight was given a notch), the rifle's front post in the middle of its rear ring, the shotgun's brass bead, new iron sights on the SMG (it had only a rail), and, on the LMG, the front post seen over the top rail. The sniper uses its scope.
+- **Aiming** lines up each gun's real sights: the pistol's rear notch and front post, the rifle's rear notch and front post, the shotgun's front bead over the receiver, the SMG's holographic sight with its red dot, and, on the LMG, the front post seen over the top rail. The sniper uses its scope.
 - **Camos** cover them like the old guns, and the bots carry the same models.
 
-The finished models are in `src/assets/models/weapons/`. They're made from the downloaded originals in `scripts/weapon-sources/` by `node scripts/bake-weapons.mjs`, which turns and sizes them, cuts out the moving parts, and adds the sight and hand points (all the settings are at the top of that file). The LMG is built by `node scripts/build-lmg.mjs`, where each piece is traced in pixels of the reference picture.
+The finished models are in `src/assets/models/weapons/`. The five detailed guns are made from the originals in `scripts/weapon-sources/real/` by `node scripts/bake-real-weapons.mjs`, which places them, cuts out the moving parts, adds the sight and hand points, shrinks the textures and packs the shapes (the settings for each gun are at the top of `scripts/bake-real-weapons.page.js`; it needs Playwright). The LMG is built by `node scripts/build-lmg.mjs`, where each piece is traced in pixels of the reference picture.
 
 **Bots** carry an assault rifle, SMG or LMG (they take turns through the list in `BOTS.weapons`), and each has one grenade per life, which it may lob at you from 9 to 26 m away. Bots that notice a grenade near them run from it; on the easier levels they're slower to notice. Grenade kills earn the **Frag Out** medal.
 
 #### How the guns and arms look
 
-The guns in your hands are built in code, but finished like real parts:
+The Pistol, Assault Rifle, Shotgun, SMG and Sniper Rifle are detailed 3D models with real textures (steel, wood, polymer, wear), in your hands and the bots' hands. The SMG has a holographic sight with a glowing red dot; the sniper rifle a small scope. Magazines come out when you reload, the pistol slide racks, the shotgun pump slides and the sniper bolt works. Camos paint them as before.
+
+The other weapons are built in code, but finished like real parts:
 - every block has softly rounded edges, and the edges are worn a little
   brighter, so each part catches the light;
 - metal has fine brushed lines, plastic parts a grippy stippled texture,
   and wood a grain;
-- small real-world parts: triggers and trigger guards, ejection ports, rail
-  teeth, handguard vents, grip serrations, magazine ribs and recoil pads;
+- small real-world parts: triggers, ejection ports, rail teeth, vents and
+  recoil pads;
 - a studio-style "rim" light from behind outlines the gun.
 
 Your sleeves have fabric folds, bunched up near the gloves. Camos and glove
@@ -540,7 +542,7 @@ It appears in the match menu automatically, and bots can navigate it without any
 ### Swapping in real art and sound
 
 - **Sounds**: put audio files in a `public/sounds/` folder and list them in `SAMPLE_FILES` at the top of [`src/audio/sounds.ts`](src/audio/sounds.ts), for example `shot_rifle: '/sounds/rifle.wav'`. A file replaces the generated sound with the same name.
-- **Gun models**: drop `.glb` files named `pistol.glb`, `rifle.glb`, `shotgun.glb`, `sniper.glb`, `smg.glb` or `lmg.glb` into [`src/assets/models/weapons/`](src/assets/models/weapons/) and they replace the built-in guns automatically (in your hands and the bots'). A model that comes as one solid piece can be prepared with `scripts/bake-weapons.mjs` instead (see [Gun models](#gun-models)). [`src/assets/models/README.md`](src/assets/models/README.md) explains how to export them and which named parts (sight, grips, magazine, slide, pump, bolt) make the hands and animations line up. Size and rotation fixes go in `WEAPON_MODELS` in [`src/config.ts`](src/config.ts).
+- **Gun models**: drop `.glb` files named `pistol.glb`, `rifle.glb`, `shotgun.glb`, `sniper.glb`, `smg.glb` or `lmg.glb` into [`src/assets/models/weapons/`](src/assets/models/weapons/) and they replace the built-in guns automatically (in your hands and the bots'). A model that comes as one solid piece can be prepared like the built-in ones with `scripts/bake-real-weapons.mjs` (see [Gun models](#gun-models)). [`src/assets/models/README.md`](src/assets/models/README.md) explains how to export them and which named parts (sight, grips, magazine, slide, pump, bolt) make the hands and animations line up. Size and rotation fixes go in `WEAPON_MODELS` in [`src/config.ts`](src/config.ts).
 - **Gun animations**: every first-person animation setting (gun position, hand positions, reload keyframes, pump/bolt/slide timing) is in [`src/weapons/animations.ts`](src/weapons/animations.ts).
 - **Other models**: the soldier is `src/assets/models/soldier.glb` (see [`src/assets/models/README.md`](src/assets/models/README.md)); the pickup models are made in one function in [`src/assets/`](src/assets/) (`createPickupModel`). Replace a function's contents to load a real 3D model instead. The comment at the top of each file explains what the rest of the game expects.
 - **Textures**: wall and floor textures are drawn in [`src/assets/materials.ts`](src/assets/materials.ts). Swap in image files there.
@@ -586,20 +588,23 @@ src/
   assets/         Textures and models (made in code); models/weapons/ holds the gun models (.glb)
   entities/       Practice dummies (optional, per map)
 scripts/
-  bake-weapons.mjs   Prepares downloaded gun models for the game (see Gun models)
+  bake-real-weapons.mjs  Prepares the detailed gun models for the game (see Gun models)
   build-lmg.mjs      Builds the LMG model from simple shapes
   weapon-sources/    The original downloaded gun models
 ```
 
 ## Credits
 
-Gun models, from [Poly Pizza](https://poly.pizza):
-- Pistol, Assault Rifle, Shotgun and Sniper Rifle by **Zsky** ([CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/))
-- Submachine Gun by **Quaternius** ([CC0](https://creativecommons.org/publicdomain/zero/1.0/), public domain)
+Gun models (all [CC0](https://creativecommons.org/publicdomain/zero/1.0/), public domain: free to use, credit not required but given here):
+- Pistol: [Service Pistol](https://polyhaven.com/a/service_pistol) by **Mateusz Sadek** (Poly Haven), wooden-grip version
+- Assault Rifle: [AKM](https://opengameart.org/content/akm) by **LonesomeDucky** (OpenGameArt)
+- Shotgun: pump shotgun (Mossberg 500 type) by **Rajil Jose Macatangay**, from the 3D Model Haven gun pack ([archive](https://archive.org/details/gun_models.7z))
+- SMG: Kriss Vector type by **Rajil Jose Macatangay**, from the same pack (without its suppressor)
+- Sniper Rifle: [Bolt Action Rifle 7.62](https://polyhaven.com/a/bolt_action_rifle_7_62) by **Mateusz Sadek** (Poly Haven)
 
-The LMG was modeled for this game, after a reference picture.
+We got these five already converted to glTF, from the open-source project [mini-cry](https://github.com/vvanghelue/mini-cry) (its `public/models/fp/`). For this game they were re-fitted to the hands and sights, cut into moving parts, given smaller textures and packed (see `scripts/bake-real-weapons.mjs`). The gun names describe each model's look; they aren't replicas made with any manufacturer.
 
-They were resized, recolored, cut into moving parts and given extra sight pieces for this game.
+The LMG was modeled for this game, after a reference picture. The Revolver, Crossbow, Minigun, Rocket Launcher and Katana are built in code.
 
 Soldier model: **Soldier** by **Manaos** (Poly Pizza, model `tGGCGep9kS`). Check the license on its Poly Pizza page and note it here if you publish the game. It was resized, re-posed, rigged with a skeleton and smoothed for this game, and the crest on its helmet is painted in each team's color.
 
@@ -607,7 +612,7 @@ Soldier model: **Soldier** by **Manaos** (Poly Pizza, model `tGGCGep9kS`). Check
 
 - `npm run build`: checks the code for errors and rebuilds `index.html` and `Play.html` from the source code (run this after changing anything if you play by double-clicking or host it on a website)
 - `npm run typecheck`: just checks the code for errors
-- `node scripts/bake-weapons.mjs`: rebuilds the gun models in `src/assets/models/weapons/` from the originals in `scripts/weapon-sources/` (then `npm run build`)
+- `node scripts/bake-real-weapons.mjs`: rebuilds the five detailed gun models in `src/assets/models/weapons/` from the originals in `scripts/weapon-sources/real/` (needs Playwright; then `npm run build`)
 - `node scripts/bake-soldier.mjs`: rebuilds the soldier model `src/assets/models/soldier.glb` from the original in `scripts/soldier-source/` (then `npm run build`)
 - `node scripts/build-lmg.mjs`: rebuilds the LMG model (then `npm run build`)
 

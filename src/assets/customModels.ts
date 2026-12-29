@@ -80,7 +80,10 @@ export async function loadCustomModels(): Promise<void> {
   const soldierUrl = Object.values(soldierFiles)[0];
   if (!entries.length && !soldierUrl) return;
   const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
+  const { MeshoptDecoder } = await import('three/examples/jsm/libs/meshopt_decoder.module.js');
   const loader = new GLTFLoader();
+  // The detailed guns are packed with meshopt compression (see scripts/bake-real-weapons.mjs).
+  loader.setMeshoptDecoder(MeshoptDecoder);
   if (soldierUrl) {
     try {
       soldier = readSoldier((await loader.loadAsync(soldierUrl)).scene);
