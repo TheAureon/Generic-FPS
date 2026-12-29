@@ -1,6 +1,6 @@
 # Custom 3D models
 
-Drop model files in here and the game uses them instead of its built-in blocky models. Nothing else needs to change: run `npm run build` (or just reload the development server) and they're in.
+Drop model files in here and the game uses them instead of its built-in models. Nothing else needs to change: run `npm run build` (or just reload the development server) and they're in.
 
 ## Guns
 
@@ -14,10 +14,14 @@ Put one `.glb` file per gun in `weapons/`, named after the gun:
 | `weapons/sniper.glb` | Sniper Rifle |
 | `weapons/smg.glb` | SMG |
 | `weapons/lmg.glb` | LMG |
+| `weapons/revolver.glb` | Revolver |
+| `weapons/crossbow.glb` | Crossbow |
+| `weapons/minigun.glb` | Minigun |
+| `weapons/rocket.glb` | Rocket Launcher |
 
 A gun without a file keeps its built-in model, so you can add them one at a time. The model is used both in your hands and in the bots' hands.
 
-The guns in `weapons/` now were made by `scripts/bake-weapons.mjs` from downloaded models (in `scripts/weapon-sources/`) that came as one solid piece: the script turns and sizes them, cuts out the moving parts, adds the markers below and names the materials for camos (`metal:…`, `dark:…`, `wood:…`; anything else isn't painted). Change its settings and run `node scripts/bake-weapons.mjs` to remake them.
+The folder is empty for now: every gun uses its built-in model (in `src/assets/weaponModels.ts`). Name your model's materials for camos (`metal:…`, `dark:…`, `wood:…`; anything else isn't painted).
 
 ### Preparing a model (e.g. in Blender)
 
