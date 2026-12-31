@@ -15,6 +15,7 @@ import * as THREE from 'three';
 export function addBakedLighting(mat: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial, sameBothSides = false): void {
   mat.vertexColors = true;
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uPatches = { value: patchNoise() };
     // Leaf and grass cards: the back is lit like the front (their normals point out of the whole plant).
     if (sameBothSides) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace(/normal \*= faceDirection;/g, ''));
     shader.vertexShader = shader.vertexShader
@@ -30,7 +31,7 @@ surfWorld = instanceMatrix * surfWorld;
 vWorld = (modelMatrix * surfWorld).xyz;`,
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vLight;\nvarying vec3 vWorld;\n${SURFACE_VARIATION}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vLight;\nvarying vec3 vWorld;\n${SURFACE_NOISE}\n${SURFACE_PATCHES}`)
       // Large, soft patches of lighter/darker and warmer/cooler color, so a
       // repeated texture doesn't show the same tile over and over.
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= surfaceVariation(vWorld);')
@@ -110,8 +111,8 @@ vec2 waterSlope(vec2 p, float dist) {
 }
 `;
 
-/** GLSL: smooth random patches by world position (value noise, two sizes). */
-const SURFACE_VARIATION = `
+/** GLSL: smooth random values by position (value noise). */
+const SURFACE_NOISE = `
 float svHash(vec3 p) {
   p = fract(p * 0.3183099 + 0.1);
   p *= 17.0;
@@ -124,14 +125,49 @@ float svNoise(vec3 x) {
   return mix(mix(mix(svHash(i), svHash(i + vec3(1, 0, 0)), f.x), mix(svHash(i + vec3(0, 1, 0)), svHash(i + vec3(1, 1, 0)), f.x), f.y),
              mix(mix(svHash(i + vec3(0, 0, 1)), svHash(i + vec3(1, 0, 1)), f.x), mix(svHash(i + vec3(0, 1, 1)), svHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
+`;
+
+/**
+ * GLSL: smooth random patches by world position (two sizes). The same noise
+ * as above, but with its random values looked up in a small 3D picture
+ * (patchNoise) instead of worked out: every pixel of the map needs 24 of them,
+ * and the graphics card reads and blends 8 at a time.
+ */
+const SURFACE_PATCHES = `
+uniform highp sampler3D uPatches;
+float patchAt(vec3 x) {
+  vec3 i = floor(x);
+  vec3 f = x - i;
+  return textureLod(uPatches, (i + f * f * (3.0 - 2.0 * f) + 0.5) / vec3(textureSize(uPatches, 0)), 0.0).r;
+}
 vec3 surfaceVariation(vec3 w) {
-  float big = svNoise(w * 0.11);
-  float mid = svNoise(w * 0.37 + 11.3);
+  float big = patchAt(w * 0.11);
+  float mid = patchAt(w * 0.37 + 11.3);
   float v = (big - 0.5) * 0.16 + (mid - 0.5) * 0.12;
-  float warm = (svNoise(w * 0.07 + 31.7) - 0.5) * 0.06;
+  float warm = (patchAt(w * 0.07 + 31.7) - 0.5) * 0.06;
   return vec3(1.0 + v + warm, 1.0 + v, 1.0 + v - warm);
 }
 `;
+
+let patches: THREE.Data3DTexture | null = null;
+/** The random values svHash gives around the middle of the map (repeating every 128 steps: 350 m or more). */
+function patchNoise(): THREE.Data3DTexture {
+  if (patches) return patches;
+  const X = 128, Y = 64, Z = 128;
+  const data = new Uint8Array(X * Y * Z);
+  // Same arithmetic as the graphics card's (single precision).
+  const f = Math.fround, fract = (v: number) => f(v - Math.floor(v));
+  const axis = (n: number) => Array.from({ length: n }, (_, k) => f(fract(f(f((k < n / 2 ? k : k - n) * f(0.3183099)) + f(0.1))) * 17));
+  const ax = axis(X), ay = axis(Y), az = axis(Z);
+  let o = 0;
+  for (const z of az) for (const y of ay) for (const x of ax) data[o++] = Math.round(fract(f(f(f(x * y) * z) * f(f(x + y) + z))) * 255);
+  patches = new THREE.Data3DTexture(data, X, Y, Z);
+  patches.format = THREE.RedFormat;
+  patches.minFilter = patches.magFilter = THREE.LinearFilter;
+  patches.wrapS = patches.wrapT = patches.wrapR = THREE.RepeatWrapping;
+  patches.needsUpdate = true;
+  return patches;
+}
 
 /**
  * GLSL for the soldiers' surfaces (by the body's rest position, so patterns
@@ -205,7 +241,7 @@ export function makeCharacterMaterial(kind: 'standard' | 'lambert' = 'standard',
       .replace('#include <common>', '#include <common>\nattribute float aGlow;\nvarying float vGlow;\n#ifdef CHAR_SURFACES\nattribute float aSurf;\nvarying float vSurf;\nvarying vec3 vRest;\n#endif')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = aGlow;\n#ifdef CHAR_SURFACES\nvSurf = aSurf;\nvRest = position;\n#endif');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform vec3 uLamp;\nvarying float vGlow;\n#ifdef CHAR_SURFACES\nvarying float vSurf;\nvarying vec3 vRest;\n${SURFACE_VARIATION}\n${CHARACTER_SURFACES}\n#endif`)
+      .replace('#include <common>', `#include <common>\nuniform vec3 uLamp;\nvarying float vGlow;\n#ifdef CHAR_SURFACES\nvarying float vSurf;\nvarying vec3 vRest;\n${SURFACE_NOISE}\n${CHARACTER_SURFACES}\n#endif`)
       .replace('#include <color_fragment>', '#include <color_fragment>\n#ifdef CHAR_SURFACES\ndiffuseColor.rgb *= surfaceTone(vRest, vSurf);\n#endif')
       .replace(
         '#include <roughnessmap_fragment>',
