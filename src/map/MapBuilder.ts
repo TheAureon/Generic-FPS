@@ -5,6 +5,7 @@ import { getMaterial, getTileSize, type SurfaceId } from '../assets/materials';
 import { CollisionWorld } from '../core/CollisionWorld';
 import { CONFIG } from '../config';
 import { SHADOW_ONLY_LAYER } from '../render/layers';
+import { trackDrawOrder } from '../render/drawOrder';
 import { currentQuality } from '../render/quality';
 import { barrierCollision, BOARDS, BRICKS, CONCRETE_PANELS, crateFrame, faceSampler, jerseyBarrier, logRelief, rampDetail, relief, RUIN_STONES, skirting, stairSteps, STONE_BLOCKS } from './details';
 import { buildModel, windowFrameParts, type ModelPart } from './models';
@@ -108,6 +109,7 @@ function forgetOldMaps(): void {
  * Surfaces with lots of vertices are merged per area (this many meters
  * square), so areas out of view are skipped when drawing.
  */
+const CHUNK = 30; // (surfaces not listed here)
 const CHUNKED = new Map<SurfaceId, number>([['brick', 14], ['panel', 14], ['needles', 45], ['foliage', 45], ['leafCard', 45], ['needleCard', 45], ['grassCard', 24], ['bark', 45], ['rock', 45]]);
 
 /** Detail parts that are too small/thin to be worth drawing into the shadow map. */
@@ -366,15 +368,15 @@ export function buildMap(def: MapDef, scene: THREE.Scene, opts: BuildOptions = {
         put(part.material, part.geo);
       }
     }
-    // One mesh per material keeps draw calls low (good for frame rate).
+    // One mesh per material and area keeps draw calls low (good for frame rate).
     const geos: { mat: SurfaceId; geo: THREE.BufferGeometry }[] = [];
     for (const [mat, pieces] of byMaterial) {
-      // Group by area (for big detail surfaces) or all together.
+      // Group by area, so what's out of view is skipped and the nearest is drawn first.
       const groups = new Map<string, THREE.BufferGeometry[]>();
       for (const g of pieces) {
         const c = g.boundingBox!.getCenter(new THREE.Vector3());
-        const cell = CHUNKED.get(mat);
-        const key = cell ? `${Math.floor(c.x / cell)},${Math.floor(c.z / cell)}` : 'all';
+        const cell = CHUNKED.get(mat) ?? CHUNK;
+        const key = `${Math.floor(c.x / cell)},${Math.floor(c.z / cell)}`;
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key)!.push(g);
       }
@@ -395,6 +397,7 @@ export function buildMap(def: MapDef, scene: THREE.Scene, opts: BuildOptions = {
   }
   bounds.copy(baked.bounds);
 
+  const surfaces: THREE.Mesh[] = [];
   for (const { mat, geo } of baked.geos) {
     const mesh = new THREE.Mesh(geo, getMaterial(mat, quality.materials));
     // Small surface detail doesn't need to cast shadows (less to draw into the shadow map).
@@ -404,7 +407,11 @@ export function buildMap(def: MapDef, scene: THREE.Scene, opts: BuildOptions = {
     mesh.name = `map-${mat}`;
     mesh.userData.mapSurface = mat;
     group.add(mesh);
+    surfaces.push(mesh);
   }
+  trackDrawOrder(scene, surfaces);
+  // What casts shadows and never moves: its shadows are kept between frames (render/fastShading.ts).
+  scene.userData.scenery = surfaces.filter((m) => m.castShadow);
 
   if (lamps.length) group.add(buildLampFixtures(lamps));
   const center = bounds.getCenter(new THREE.Vector3());
@@ -993,12 +1000,13 @@ function addSunAndSky(group: THREE.Group, bounds: THREE.Box3, shadowMapSize: num
   group.add(sun, sun.target);
   if (!follow) return () => {};
   // Snap to whole shadow-map pixels (in the light's own view) so shadow edges stay still as you move.
-  const texel = (radius * 2) / shadowMapSize;
+  // It moves in steps of about 2 m, not every frame, so the map's own shadows can be kept in between.
+  const texel = (radius * 2) / shadowMapSize, step = Math.round(2 / texel) * texel;
   const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), sunDir).normalize();
   const up = new THREE.Vector3().crossVectors(sunDir, right).normalize();
   const c = new THREE.Vector3();
   return (p: THREE.Vector3) => {
-    const a = Math.round(p.dot(right) / texel) * texel, b = Math.round(p.dot(up) / texel) * texel, d = p.dot(sunDir);
+    const a = Math.round(p.dot(right) / step) * step, b = Math.round(p.dot(up) / step) * step, d = Math.round(p.dot(sunDir) / step) * step;
     c.copy(right).multiplyScalar(a).addScaledVector(up, b).addScaledVector(sunDir, d);
     place(c);
   };

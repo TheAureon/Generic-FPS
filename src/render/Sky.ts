@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SKY_ORDER, SKYLINE_ORDER } from './drawOrder';
 import type { SkyDef } from '../map/MapTypes';
 
 /**
@@ -97,7 +98,9 @@ export class Sky {
     this.material = makeSkyMaterial(def, this.sunDir, 1);
     const dome = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), this.material);
     dome.frustumCulled = false;
-    dome.renderOrder = -1000;
+    // Drawn after everything solid, so the clouds are only worked out where
+    // the sky really shows (it's at the very back, so the picture is the same).
+    dome.renderOrder = SKY_ORDER;
     dome.name = 'sky';
     // Follow the camera, so the sky is always "infinitely" far away.
     dome.onBeforeRender = (_r, _s, camera) => {
@@ -244,6 +247,7 @@ function buildSkyline(center: THREE.Vector3, arenaRadius: number, def: SkyDef, s
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   const mesh = new THREE.Mesh(geo, facadeMaterial(!!def.litWindows, haze));
   mesh.matrixAutoUpdate = false;
+  mesh.renderOrder = SKYLINE_ORDER; // after the arena, which hides most of it
   g.add(mesh);
   return g;
 }

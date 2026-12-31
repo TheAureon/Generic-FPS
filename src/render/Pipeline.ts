@@ -4,6 +4,8 @@ import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { CONFIG } from '../config';
+import { updateDrawOrder } from './drawOrder';
+import { useFastShadows } from './fastShading';
 import { currentQuality, type QualityProfile } from './quality';
 import type { Sky } from './Sky';
 
@@ -25,6 +27,7 @@ export class RenderPipeline {
   private size = new THREE.Vector2();
 
   constructor(private renderer: THREE.WebGLRenderer) {
+    useFastShadows(renderer);
     this.pmrem = new THREE.PMREMGenerator(renderer);
     this.env = this.pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   }
@@ -78,6 +81,8 @@ export class RenderPipeline {
         });
       }
     }
+
+    updateDrawOrder(scene, camera);
 
     // Low: straight to the screen.
     if (!q.bloom && !q.grade) {
@@ -148,6 +153,7 @@ class Post {
       gtao.setGBuffer(this.target.depthTexture!);
       (gtao as unknown as { normalRenderTarget: THREE.WebGLRenderTarget }).normalRenderTarget.dispose(); // (its own extra drawing went into this: not needed now)
       gtao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.4, thickness: 1.2, scale: 1.1, samples: 12 });
+      shareNormals(gtao);
       // Only work out the shading here; it's applied in the last step.
       gtao.output = GTAOPass.OUTPUT.Off;
       gtao.blendIntensity = 0.85;
@@ -283,6 +289,29 @@ class Post {
     this.finish.dispose();
     this.quad.dispose();
   }
+}
+
+/**
+ * The corner shading has two steps: work out the shading, then smooth it. The
+ * smoothing compares each spot with 16 around it, and used to work out which
+ * way the surface faces at every one of them from scratch (9 depth reads
+ * each). The first step already works that out once per spot, so now it keeps
+ * the answer in a second picture for the smoothing to read.
+ */
+function shareNormals(gtao: GTAOPass): void {
+  const old = gtao.gtaoRenderTarget;
+  const target = new THREE.WebGLRenderTarget(old.width, old.height, { type: THREE.HalfFloatType, count: 2 });
+  // (Directions are read as they are, not blended between spots.)
+  target.textures[1].minFilter = target.textures[1].magFilter = THREE.NearestFilter;
+  old.dispose();
+  gtao.gtaoRenderTarget = target;
+  const ao = gtao.gtaoMaterial, smooth = gtao.pdMaterial;
+  ao.fragmentShader = ao.fragmentShader
+    .replace('varying vec2 vUv;', 'varying vec2 vUv;\nlayout(location = 1) out vec4 outNormal;')
+    .replace('gl_FragColor = FRAGMENT_OUTPUT;', 'gl_FragColor = FRAGMENT_OUTPUT;\noutNormal = vec4(viewNormal, 1.0);');
+  smooth.uniforms.tDiffuse.value = target.textures[0];
+  smooth.uniforms.tNormal.value = target.textures[1];
+  smooth.fragmentShader = smooth.fragmentShader.replace('vec3 sampleNormal = getViewNormal(sampleUv);', 'vec3 sampleNormal = textureLod(tNormal, sampleUv, 0.0).xyz;');
 }
 
 const TONE_DEFINES: Partial<Record<THREE.ToneMapping, string>> = {
